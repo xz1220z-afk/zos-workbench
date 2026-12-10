@@ -17,15 +17,16 @@ function dashboardFixture(aiCommand = {}) {
   };
 }
 
-test('work homepage renders the AI command surface before every business module', () => {
+test('work homepage renders decision and action summaries before the AI command surface', () => {
   const root = { innerHTML: '' };
   renderDashboard(root, dashboardFixture());
   const ai = root.innerHTML.indexOf('data-ai-command-form');
   const hero = root.innerHTML.indexOf('data-home-presence="work"');
   const kpis = root.innerHTML.indexOf('v14-kpi-grid');
   assert.ok(ai >= 0);
-  assert.ok(ai < hero);
-  assert.ok(ai < kpis);
+  assert.ok(hero < ai);
+  assert.ok(kpis < ai);
+  assert.ok(root.innerHTML.indexOf('v14-today-panel') < ai);
   assert.match(root.innerHTML, /按住说话或点击麦克风/);
   assert.match(root.innerHTML, /不持续监听/);
 });

@@ -11,9 +11,13 @@ const SAFE_BLOCK_CODES = new Set([
   'service_not_configured',
 ]);
 
+function readStored(storage, key) {
+  try { return storage.getItem(key); } catch { return null; }
+}
+
 function parseStored(storage, key) {
   try {
-    const value = storage.getItem(key);
+    const value = readStored(storage, key);
     return value ? JSON.parse(value) : null;
   } catch {
     return null;
@@ -22,9 +26,19 @@ function parseStored(storage, key) {
 
 function validSession(value) {
   return value
-    && typeof value.accessToken === 'string'
-    && typeof value.refreshToken === 'string'
-    && typeof value.userId === 'string';
+    && typeof value.accessToken === 'string' && value.accessToken.length > 0
+    && typeof value.refreshToken === 'string' && value.refreshToken.length > 0
+    && typeof value.userId === 'string' && value.userId.length > 0;
+}
+
+function tokenExpiresAt(token) {
+  try {
+    const payload = token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
+    const { exp } = JSON.parse(atob(payload));
+    return Number.isFinite(exp) ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
 }
 
 function safeRemove(storage, key) {
@@ -46,6 +60,7 @@ export function createAuthGate({
   deviceId,
   now = () => new Date(),
   isOnline = () => true,
+  checkConnection,
   onSignOut = async () => {},
   onRemoveDevice = async () => {},
 } = {}) {
@@ -55,10 +70,13 @@ export function createAuthGate({
 
   const listeners = new Set();
   let currentSession = null;
+  let renewal = null;
+  let generation = 0;
+  let persisted = false;
   let state = {
     status: 'checking',
     reason: 'startup',
-    rememberedEmail: storage.getItem(AUTH_STORAGE_KEYS.email) || '',
+    rememberedEmail: readStored(storage, AUTH_STORAGE_KEYS.email) || '',
     userId: null,
     offlineReadOnly: false,
   };
@@ -67,7 +85,7 @@ export function createAuthGate({
     state = {
       status,
       reason: details.reason || '',
-      rememberedEmail: storage.getItem(AUTH_STORAGE_KEYS.email) || '',
+      rememberedEmail: readStored(storage, AUTH_STORAGE_KEYS.email) || '',
       userId: details.userId || null,
       offlineReadOnly: Boolean(details.offlineReadOnly),
     };
@@ -76,22 +94,29 @@ export function createAuthGate({
   }
 
   function clearVerifiedSession() {
+    generation += 1;
+    renewal = null;
     currentSession = null;
+    persisted = false;
     safeRemove(storage, AUTH_STORAGE_KEYS.session);
     safeRemove(storage, AUTH_STORAGE_KEYS.lease);
   }
 
   async function authorize(session, { email, rememberEmail = false } = {}) {
+    const expectedGeneration = generation;
     try {
       const result = await verifyOwner(session.accessToken);
       if (!result || result.state !== 'authorized') throw new Error('owner_session_contract_invalid');
     } catch (error) {
+      if (generation !== expectedGeneration) return { ...state };
       clearVerifiedSession();
       return publish('blocked', { reason: errorCode(error) });
     }
 
+    if (generation !== expectedGeneration) return { ...state };
     currentSession = { ...session };
     safeWrite(storage, AUTH_STORAGE_KEYS.session, JSON.stringify(currentSession));
+    persisted = readStored(storage, AUTH_STORAGE_KEYS.session) != null;
     safeWrite(storage, AUTH_STORAGE_KEYS.lease, JSON.stringify({
       userId: session.userId,
       deviceId,
@@ -104,12 +129,85 @@ export function createAuthGate({
     return publish('authorized', { userId: session.userId });
   }
 
+  function withSessionLock(userId, action) {
+    const locks = globalThis.navigator?.locks;
+    return locks?.request ? locks.request(`zos-session-renew:${userId}`, action) : action();
+  }
+
+  async function getAccessToken() {
+    if (!currentSession) throw new Error('authentication_required');
+    const stored = parseStored(storage, AUTH_STORAGE_KEYS.session);
+    if (persisted && (!validSession(stored) || stored.userId !== currentSession.userId)) {
+      generation += 1;
+      renewal = null;
+      currentSession = null;
+      publish('signed_out', { reason: 'session_expired' });
+      throw new Error('authentication_required');
+    }
+    if (renewal) return renewal;
+    const previous = currentSession;
+    const expiresAt = tokenExpiresAt(previous.accessToken);
+    const changedInAnotherTab = validSession(stored) && stored.userId === previous.userId
+      && stored.refreshToken !== previous.refreshToken;
+    if (!changedInAnotherTab && (!expiresAt || expiresAt - now().getTime() > 60_000)) return previous.accessToken;
+    const expectedGeneration = generation;
+    if (!isOnline() && !(checkConnection && await checkConnection())) {
+      if (expiresAt && expiresAt <= now().getTime()) throw new Error('offline_verification_required');
+      return previous.accessToken;
+    }
+    if (generation !== expectedGeneration) throw new Error('authentication_required');
+    if (renewal) return renewal;
+    async function renew() {
+      if (generation !== expectedGeneration) throw new Error('authentication_required');
+      const latest = parseStored(storage, AUTH_STORAGE_KEYS.session);
+      if (persisted && (!validSession(latest) || latest.userId !== previous.userId)) {
+        throw new Error('session_revoked');
+      }
+      const adopted = validSession(latest) && latest.userId === previous.userId
+        && latest.refreshToken !== previous.refreshToken;
+      const next = adopted && tokenExpiresAt(latest.accessToken) > now().getTime() + 60_000
+        ? latest : await auth.refreshSession(adopted ? latest.refreshToken : previous.refreshToken);
+      if (!validSession(next) || next.userId !== previous.userId) throw new Error('session_revoked');
+      if (generation !== expectedGeneration) throw new Error('authentication_required');
+      const result = await verifyOwner(next.accessToken);
+      if (result?.state !== 'authorized') throw new Error('session_revoked');
+      if (generation !== expectedGeneration) throw new Error('authentication_required');
+      const stillStored = parseStored(storage, AUTH_STORAGE_KEYS.session);
+      if (persisted && (!validSession(stillStored) || stillStored.userId !== previous.userId)) {
+        throw new Error('session_revoked');
+      }
+      currentSession = { ...next };
+      safeWrite(storage, AUTH_STORAGE_KEYS.session, JSON.stringify(currentSession));
+      return next.accessToken;
+    }
+
+    const work = Promise.resolve().then(() => withSessionLock(previous.userId, renew)).catch((error) => {
+      if (generation !== expectedGeneration) throw new Error('authentication_required');
+      const rejected = error?.code === 'authorization_forbidden' || error?.code === 'authentication_required'
+        || error?.code === 'authentication_invalid' || error?.message === 'session_revoked'
+        || [400, 401, 403].includes(error?.status);
+      if (!rejected && expiresAt > now().getTime()) return previous.accessToken;
+      if (rejected) clearVerifiedSession();
+      else {
+        currentSession = null;
+        generation += 1;
+      }
+      publish(rejected ? 'signed_out' : 'blocked', { reason: rejected ? 'session_expired' : 'session_recheck_required' });
+      throw new Error('authentication_required');
+    }).finally(() => {
+      if (renewal === work) renewal = null;
+    });
+    renewal = work;
+    return work;
+  }
+
   return {
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
 
+    getAccessToken,
     getState() { return { ...state }; },
     getSession() { return currentSession ? { ...currentSession } : null; },
 
@@ -121,18 +219,34 @@ export function createAuthGate({
         return publish('signed_out', { reason: 'session_missing' });
       }
 
-      if (!isOnline()) {
-        clearVerifiedSession();
+      const expectedGeneration = generation;
+      const reachable = isOnline() || (checkConnection && await checkConnection());
+      if (generation !== expectedGeneration) return { ...state };
+      if (!reachable) {
+        currentSession = null;
         return publish('blocked', { reason: 'offline_verification_required' });
       }
 
       try {
-        const refreshed = await auth.refreshSession(saved.refreshToken);
-        if (!validSession(refreshed)) throw new Error('session_refresh_invalid');
-        return await authorize(refreshed);
-      } catch {
-        clearVerifiedSession();
-        return publish('signed_out', { reason: 'session_expired' });
+        return await withSessionLock(saved.userId, async () => {
+          if (generation !== expectedGeneration) return { ...state };
+          const latest = parseStored(storage, AUTH_STORAGE_KEYS.session);
+          if (!validSession(latest) || latest.userId !== saved.userId) {
+            return publish('signed_out', { reason: 'session_expired' });
+          }
+          const refreshed = latest.refreshToken === saved.refreshToken
+            ? await auth.refreshSession(saved.refreshToken) : latest;
+          if (generation !== expectedGeneration) return { ...state };
+          if (!validSession(refreshed) || refreshed.userId !== saved.userId) throw new Error('session_refresh_invalid');
+          return authorize(refreshed);
+        });
+      } catch (error) {
+        if (generation !== expectedGeneration) return { ...state };
+        if ([400, 401, 403].includes(error?.status) || error?.message === 'session_refresh_invalid') {
+          clearVerifiedSession();
+          return publish('signed_out', { reason: 'session_expired' });
+        }
+        return publish('blocked', { reason: 'session_recheck_required' });
       }
     },
 

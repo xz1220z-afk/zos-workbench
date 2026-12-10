@@ -8,6 +8,11 @@ function safeMessage(state) {
   if (state.status === 'checking') return '正在核验这台设备…';
   if (state.status === 'authenticating') return '正在安全登录…';
   if (state.reason === 'otp_sent') return '验证码或登录链接已发送，请检查邮箱。';
+  if (state.reason === 'session_expired') return '登录已过期，请重新登录。';
+  if (state.reason === 'session_recheck_required') return '暂时无法续期。恢复网络后可刷新页面重新核验。';
+  if (state.reason === 'offline_verification_required') return '设备当前离线。恢复网络后刷新页面，重新核验登录。';
+  if (state.reason === 'service_not_configured') return '登录服务待配置，请联系工作台维护人。';
+  if (state.reason === 'authentication_invalid') return '登录未成功，请核对邮箱、密码或验证码后重试。';
   if (state.status === 'blocked') return '仅限朱帅本人账号。请使用已授权邮箱登录，或移除此设备后重试。';
   return '登录后才会启动工作台、业务读取、Agent 与跨端同步。';
 }

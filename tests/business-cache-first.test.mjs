@@ -36,3 +36,9 @@ test('business endpoint reads RLS cache first and preserves read-only Feishu fal
   assert.doesNotMatch(source, /method:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/i);
   assert.doesNotMatch(source, /app_secret|FEISHU_APP_SECRET/);
 });
+
+test('malformed cache timestamps force a fresh business read', () => {
+  for (const field of ['fetched_at', 'expires_at']) {
+    assert.equal(buildCachedBusinessPayload([{ ...row('wanjia'), [field]: 'bad-date' }], 'wanjia', now), null);
+  }
+});

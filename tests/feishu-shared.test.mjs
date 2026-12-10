@@ -35,7 +35,8 @@ test('shared Feishu helpers use server-owned targets and stable snapshot hashes'
 
 test('Feishu failures distinguish upstream Base access from local table-name resolution without leaking payloads', () => {
   assert.match(feishu, /export function safeFeishuDiagnostic/);
-  assert.match(feishu, /responseError\(response, payload, 'list_tables'\)/);
+  assert.match(feishu, /responseError\(response, payload, stage\)/);
+  assert.match(feishu, /listPages\(url, .*'list_tables'\)/);
   assert.match(feishu, /stage:\s*'resolve_table'/);
   assert.match(feishu, /upstreamCode/);
   assert.match(feishu, /missingResources/);
@@ -45,4 +46,12 @@ test('Feishu failures distinguish upstream Base access from local table-name res
   assert.match(businessEndpoint, /diagnostic\.missing_resources/);
   assert.doesNotMatch(businessEndpoint, /response_body|names:\s*tables\.map\(\(table\)\s*=>\s*table\.(?:tableId|appToken)/,
     'Signed-in diagnostics must return table titles only, never Feishu tokens or IDs');
+});
+
+test('table, field and record reads follow continuation tokens and reject repeated cursors', () => {
+  assert.match(feishu, /listPages\(url, .*'list_fields'\)/);
+  assert.match(feishu, /searchRecords[\s\S]+listPages\(url, \{[\s\S]+?'search_records'\)/);
+  assert.match(feishu, /if \(data.has_more !== true\) return items/);
+  assert.match(feishu, /seenTokens.has\(token\)/);
+  assert.match(feishu, /requestUrl.searchParams.set\('page_token', token\)/);
 });

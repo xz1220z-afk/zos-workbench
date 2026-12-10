@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 test('external calendar endpoint is authenticated, bounded and metadata-only', async () => {
   const source = await readFile(new URL('../supabase/functions/zos-calendar-data/index.ts', import.meta.url), 'utf8');
   const config = await readFile(new URL('../supabase/config.toml', import.meta.url), 'utf8');
-  assert.match(source, /requireUser\(req\)/);
+  assert.match(source, /requireOwnerUser\(req\)/);
   assert.match(source, /EXTERNAL_CALENDAR_ICS_URL/);
   assert.match(source, /pending_configuration/);
   assert.match(source, /AbortSignal\.timeout\(12_000\)/);

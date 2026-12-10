@@ -1,5 +1,5 @@
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.1';
-import { isSensitiveFieldName } from '../sensitive-fields.mjs?v=2.12.1';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.2';
+import { isSensitiveFieldName } from '../sensitive-fields.mjs?v=2.12.2';
 
 export { VIEW_STATES };
 
@@ -67,11 +67,11 @@ export function render(container, viewModel = {}) {
   const scheduleLabel = SCHEDULE_LABELS[viewModel.reminderScheduleState] || '排程未开启';
   const summary = automatic.phase === 'partial'
     ? `部分失败 ${automatic.failed?.length || 0} 个来源`
-    : automatic.phase === 'refreshing' ? '后台更新中' : automatic.phase === 'offline' ? '离线使用缓存' : '自动更新已开启';
+    : automatic.phase === 'refreshing' ? '后台更新中' : viewModel.online === false || automatic.phase === 'offline' ? '离线使用缓存' : automatic.phase === 'stale' ? '数据已过期' : automatic.lastSuccessAt ? '自动更新已开启' : '等待首次完整刷新';
 
   container.innerHTML = `<section class="v111-sync-center">
     <article class="v13-panel v111-sync-hero">
-      <div class="v13-row"><div><span class="v111-kicker">SYNC RELIABILITY</span><h3>同步中心</h3><p>所有公司、任务与日历统一自动更新，失败会自动补同步。</p></div><span class="v13-chip">${escapeHtml(reliability.label || '等待首次同步')}</span></div>
+      <div class="v13-row"><div><span class="v111-kicker">SYNC RELIABILITY</span><h3>同步中心</h3><p>查看跨端任务与自建日程的同步状态。各业务来源的更新时间见下方。</p></div><span class="v13-chip">${escapeHtml(reliability.label || '等待首次同步')}</span></div>
       <div class="v111-metric-grid">
         <div><span>当前设备</span><strong>${escapeHtml(reliability.deviceId || '当前设备')}</strong></div>
         <div><span>待同步</span><strong>${displayValue(reliability.pendingUploads, '0')}</strong></div>
@@ -81,7 +81,7 @@ export function render(container, viewModel = {}) {
         <div><span>安全快照</span><strong>${displayValue(reliability.snapshotCount, '0')}</strong></div>
       </div>
       <div class="v111-toolbar"><button class="v13-action primary" data-sync-now>立即同步</button><button class="v13-action" data-refresh-all>刷新全部来源</button><button class="v13-action" data-export-backup>下载完整备份</button><button class="v13-action" data-import-backup>安全合并恢复</button><button class="v13-action" data-undo-backup>撤销上次恢复</button></div>
-      <p class="v111-muted">最近成功：${displayValue(reliability.lastSuccessAt)}${reliability.nextRetryAt ? ` · 下次自动重试：${displayValue(reliability.nextRetryAt)}` : ''}</p>
+      <p class="v111-muted">跨端同步最近成功 ${displayValue(reliability.lastSuccessAt, '尚无成功记录')}${reliability.nextRetryAt ? ` · 下次自动重试：${displayValue(reliability.nextRetryAt)}` : ''}</p>
     </article>
 
     ${conflicts.map(renderConflict).join('')}

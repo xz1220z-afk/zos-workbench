@@ -35,6 +35,8 @@ export function createAuthenticatedBootstrap({
     }
 
     lockWorkspace(appRoot);
+    application?.stop?.();
+    application = null;
     loginRoot.hidden = false;
     loginRoot.removeAttribute?.('aria-hidden');
     renderLogin(loginRoot, state || { status: 'signed_out' }, {
@@ -49,6 +51,10 @@ export function createAuthenticatedBootstrap({
     });
     return state;
   }
+
+  gate.subscribe?.((state) => {
+    if (application && state.status !== 'authorized') void show(state);
+  });
 
   return {
     async start() {
@@ -72,6 +78,7 @@ export function createAuthenticatedBootstrap({
       return show(await gate.removeDevice());
     },
 
+    getAccessToken: () => gate.getAccessToken(),
     get application() { return application; },
   };
 }

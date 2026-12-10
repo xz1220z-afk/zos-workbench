@@ -107,3 +107,16 @@ test('token refresh is forwarded once and stop cancels every late callback', asy
   assert.equal(stopped, 1);
   assert.equal(signals, 0);
 });
+
+test('stopping while the token request is pending prevents a late subscription', async () => {
+  let releaseToken;
+  const signal = createRealtimeSyncSignal({
+    userId: 'owner-user', getAccessToken: () => new Promise((resolve) => { releaseToken = resolve; }),
+    channelFactory: () => assert.fail('late subscription'), onSignal: async () => {},
+  });
+  const start = signal.start();
+  signal.stop();
+  releaseToken('previous-session-token');
+  await start;
+  assert.equal(signal.getStatus().phase, 'stopped');
+});

@@ -28,8 +28,8 @@ test('desktop and mobile navigation expose the approved CEO OS information archi
 });
 
 test('HTML is a modular shell with external design and application entrypoints', () => {
-  assert.match(indexHtml, /<link rel="stylesheet" href="assets\/app\.css\?v=2\.12\.1"\s*\/?>/);
-  assert.match(indexHtml, /<script type="module" src="src\/app\.mjs\?v=2\.12\.1"><\/script>/);
+  assert.match(indexHtml, /<link rel="stylesheet" href="assets\/app\.css\?v=2\.12\.2"\s*\/?>/);
+  assert.match(indexHtml, /<script type="module" src="src\/app\.mjs\?v=2\.12\.2"><\/script>/);
   assert.doesNotMatch(indexHtml, /<style>/);
   assert.doesNotMatch(indexHtml, /<script type="module">[\s\S]*?\/functions\/v1\/zos-business-data/);
 });
@@ -53,8 +53,8 @@ test('responsive CSS preserves dark tokens, safe areas and four-device touch con
 
 test('mobile dashboard follows the action-first order and never embeds sample KPIs', async () => {
   const source = await readFile(new URL('src/app/views/mobile-view.mjs', root), 'utf8');
-  assert.match(source, /container\.innerHTML = `<section id="mobile-decisions"[\s\S]*?mobile-agent-metrics[\s\S]*?\$\{renderTopActions\(mobile\.topActions\)\}\$\{renderMobileSections\(mobile\.sections\)\}/,
-    'rendered mobile DOM must put decisions, agent status, then action and summary sections in order');
+  assert.match(source, /container\.innerHTML = `<section id="mobile-decisions"[\s\S]*?\$\{renderTopActions\(mobile\.topActions, unverified\)\}[\s\S]*?mobile-agent-metrics[\s\S]*?\$\{renderMobileSections\(mobile\.sections, unverified\)\}/,
+    'rendered mobile DOM must put decisions and actions before agent status and summary in order');
   assert.doesNotMatch(source, /(?:GMV|营业额|回款)[^\n]{0,40}(?:482600|243700|183700)/);
 });
 

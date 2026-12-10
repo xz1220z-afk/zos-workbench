@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { businessRecordRows } from '../src/business-data-client.mjs';
 import { buildMobileMoreGroups } from '../src/app/mobile-navigation.mjs';
 
 const [shellHtml, legacySource, appCss] = await Promise.all([
@@ -62,6 +63,7 @@ function detailPageRenderer(cache) {
   ].map((id) => [id, { textContent: '', style: {} }]));
   const renderBusinessDataStates = vm.runInNewContext(indexHtml.slice(start, end) + '; renderBusinessDataStates', {
     businessDataCache: () => cache,
+    businessRecordRows,
     createBusinessDataCache: () => ({ load: () => cache, save: () => ({}) }),
     businessConnectionMessage: () => '待同步',
     setBusinessValue: (id, value) => { values[id] = value; },

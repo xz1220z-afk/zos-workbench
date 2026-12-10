@@ -17,7 +17,7 @@ export function userIdForEmail(data, email) {
   const target = text(email).toLowerCase();
   const users = Array.isArray(data?.user_list) ? data.user_list : [];
   const exact = users.find((item) => text(item?.email).toLowerCase() === target);
-  const candidate = exact || users[0];
+  const candidate = exact || (users.length === 1 && !text(users[0]?.email) ? users[0] : null);
   return text(candidate?.user_id) || null;
 }
 
@@ -46,18 +46,20 @@ export function nextCalendarPageToken(data, currentToken = '') {
 export function primaryCalendarId(data, userId) {
   const calendars = Array.isArray(data?.calendars) ? data.calendars : [];
   const exact = calendars.find((item) => !userId || text(item?.user_id) === userId);
-  const candidate = exact || calendars[0];
+  const candidate = exact || (calendars.length === 1 && !text(calendars[0]?.user_id) ? calendars[0] : null);
   return text(candidate?.calendar?.calendar_id) || null;
 }
 
 export function feishuTimeToIso(value = {}) {
   const date = text(value?.date);
   if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return { iso: new Date(`${date}T00:00:00.000Z`).toISOString(), allDay: true };
+    const time = new Date(`${date}T00:00:00.000Z`);
+    return { iso: Number.isFinite(time.getTime()) ? time.toISOString() : null, allDay: true };
   }
   const timestamp = Number(value?.timestamp);
   if (!Number.isFinite(timestamp) || timestamp <= 0) return { iso: null, allDay: false };
-  return { iso: new Date(timestamp * 1000).toISOString(), allDay: false };
+  const time = new Date(timestamp * 1000);
+  return { iso: Number.isFinite(time.getTime()) ? time.toISOString() : null, allDay: false };
 }
 
 export function normalizeFeishuCalendarEvents(items = []) {

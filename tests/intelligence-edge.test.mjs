@@ -10,7 +10,7 @@ const runtimeSource = `${source}\n${sharedSource}\n${externalSource}`;
 const config = await readFile(new URL('supabase/config.toml', root), 'utf8');
 
 test('intelligence endpoint requires a real user and returns summaries only', () => {
-  assert.match(source, /requireUser\(req\)/);
+  assert.match(source, /requireOwnerUser\(req\)/);
   assert.match(source, /zos_intelligence_items/);
   assert.match(runtimeSource, /FEISHU_INTELLIGENCE_APP_TOKEN/);
   assert.match(runtimeSource, /FEISHU_INTELLIGENCE_TABLE_ID/);

@@ -38,8 +38,9 @@ export function createSupabaseRealtimeChannelFactory({
     function nextRef() { reference += 1; return String(reference); }
     function send(event, payload = {}, targetTopic = topic) {
       if (!socket || socket.readyState !== 1) return false;
-      socket.send(JSON.stringify({ topic: targetTopic, event, payload, ref: nextRef() }));
-      return true;
+      const ref = nextRef();
+      socket.send(JSON.stringify({ topic: targetTopic, event, payload, ref }));
+      return ref;
     }
     function clearTimers() {
       if (heartbeat) clock.clearInterval?.(heartbeat);
@@ -62,10 +63,10 @@ export function createSupabaseRealtimeChannelFactory({
       onStatus({ phase: 'connecting', safeCode: null });
       const current = new WebSocketImpl(socketUrl(url, anonKey));
       socket = current;
+      let joinRef;
       current.addEventListener('open', () => {
         if (stopped || socket !== current) return;
-        reconnectAttempt = 0;
-        send('phx_join', {
+        joinRef = send('phx_join', {
           config: {
             broadcast: { ack: false, self: false },
             presence: { enabled: false },
@@ -74,13 +75,22 @@ export function createSupabaseRealtimeChannelFactory({
           access_token: token,
         });
         heartbeat = clock.setInterval?.(() => send('heartbeat', {}, 'phoenix'), 25_000);
-        onStatus({ phase: 'connected', safeCode: null });
       });
       current.addEventListener('message', (event) => {
         if (stopped || socket !== current) return;
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
-        if (message?.topic !== topic || message?.event !== 'postgres_changes') return;
+        if (message?.topic !== topic) return;
+        if (message.event === 'phx_reply' && String(message.ref) === joinRef) {
+          if (message.payload?.status === 'ok') {
+            reconnectAttempt = 0;
+            onStatus({ phase: 'connected', safeCode: null });
+          } else {
+            onStatus({ phase: 'attention', safeCode: 'realtime_subscription_failed' });
+          }
+          return;
+        }
+        if (message.event !== 'postgres_changes') return;
         const eventType = String(message?.payload?.data?.type || message?.payload?.type || 'CHANGE').toUpperCase();
         onChange({ eventType });
       });

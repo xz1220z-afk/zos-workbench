@@ -23,6 +23,7 @@ export function humanText(value, fallback = '') {
 }
 
 export function formatCurrency(value, fallback = '—') {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return fallback;
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
   return `¥${number.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

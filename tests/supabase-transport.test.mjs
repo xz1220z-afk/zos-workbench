@@ -62,3 +62,31 @@ test('transport forwards cancellation signals for automatic four-device sync', a
   assert.equal(calls[0].options.signal, controller.signal);
   assert.equal(calls[1].options.signal, controller.signal);
 });
+
+test('pull follows ordered sync pages and refreshes authorization for each request', async () => {
+  const calls = [];
+  const pages = [Array.from({ length: 500 }, (_, i) => ({ id: String(i).padStart(3, '0') })), [{ id: '500' }]];
+  const transport = createSupabaseTransport({
+    url: 'https://project.supabase.co', anonKey: 'public-key',
+    getAccessToken: async () => `session-${calls.length}`,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: new URL(url), options });
+      return jsonResponse(pages.shift());
+    },
+  });
+  assert.equal((await transport.pull('user-1')).length, 501);
+  assert.equal(calls[0].url.searchParams.get('order'), 'id.asc');
+  assert.equal(calls[1].url.searchParams.get('id'), 'gt.499');
+  assert.equal(calls[1].url.searchParams.get('user_id'), 'eq.user-1');
+  assert.equal(calls[1].options.headers.Authorization, 'Bearer session-1');
+});
+
+test('pull rejects a later page failure without returning a partial snapshot', async () => {
+  const transport = createSupabaseTransport({
+    url: 'https://project.supabase.co', anonKey: 'public-key',
+    fetchImpl: async (url) => new URL(url).searchParams.has('id')
+      ? jsonResponse([], 503)
+      : new Response(JSON.stringify([{ id: 'first' }]), { status: 206 }),
+  });
+  await assert.rejects(transport.pull('user-1'), /503/);
+});

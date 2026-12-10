@@ -87,20 +87,23 @@ function latestWanjiaDataDate(records: FeishuRecord[]) {
 
 function validateWanjiaCurrentState(records: FeishuRecord[], completedAt: string) {
   const today = shanghaiDate(new Date(completedAt));
-  const todayRecords = records.filter((record) => feishuDate(pick(record, '数据日期', '业务日期')) === today);
-  const dataDate = todayRecords.length ? today : latestWanjiaDataDate(records);
-  if (!todayRecords.length) return { state: 'pending_sync', validation: 'pending', dataDate, records: [] as FeishuRecord[] };
-  const identifiers = todayRecords.map((record) => feishuText(pick(record, '林客商家 ID', '林客商家ID'))).filter(Boolean);
-  const complete = todayRecords.every((record) => Boolean(
+  const dataDate = latestWanjiaDataDate(records.filter((record) => {
+    const date = feishuDate(pick(record, '数据日期', '业务日期'));
+    return date && date <= today;
+  }));
+  const latestRecords = dataDate ? records.filter((record) => feishuDate(pick(record, '数据日期', '业务日期')) === dataDate) : [];
+  if (!latestRecords.length) return { state: 'pending_sync', validation: 'pending', dataDate, records: [] as FeishuRecord[] };
+  const identifiers = latestRecords.map((record) => feishuText(pick(record, '林客商家 ID', '林客商家ID'))).filter(Boolean);
+  const complete = latestRecords.every((record) => Boolean(
     feishuText(pick(record, '商家名称'))
     && feishuText(pick(record, '林客商家 ID', '林客商家ID'))
     && feishuText(pick(record, '数据日期'))
     && feishuText(pick(record, '同步批次号'))
     && feishuText(pick(record, '同步时间'))
   ));
-  const unique = identifiers.length === todayRecords.length && new Set(identifiers).size === identifiers.length;
+  const unique = identifiers.length === latestRecords.length && new Set(identifiers).size === identifiers.length;
   if (!complete || !unique) return { state: 'validation_failed', validation: 'failed', dataDate, records: [] as FeishuRecord[] };
-  return { state: 'realtime_validated', validation: 'passed', dataDate, records: todayRecords };
+  return { state: dataDate === today ? 'realtime_validated' : 'historical_snapshot', validation: 'passed', dataDate, records: latestRecords };
 }
 
 function summarizeHuahuo(projects: FeishuRecord[], deliveries: FeishuRecord[], receipts: FeishuRecord[]) {
@@ -267,8 +270,10 @@ export async function readBusinessSources(requestedSource: BusinessSource = 'all
   const wanjiaAppToken = FEISHU_TARGETS.wanjia.merchant.appToken;
   const wanjiaTables = needsWanjia ? await listTables(accessToken, wanjiaAppToken) : [];
   const wanjiaCurrentTarget = needsWanjia ? resolveTableByNames(wanjiaAppToken, wanjiaTables, [
+    '01.04.03 林客商家当前经营状态',
     '01.04.03｜林客商家当前经营状态',
   ]) : null;
+  const wanjiaCurrentTableName = wanjiaTables.find((table) => table.tableId === wanjiaCurrentTarget?.tableId)?.name;
   const merchants = needsWanjia ? await listRecordsFlexible(accessToken, wanjiaCurrentTarget!, [
     '记录名称', '商家名称', '林客商家 ID', '数据日期', '数据周期', '行业', '类目', '合作模式', '跟进人',
     '商家经营分', '支付GMV', '核销GMV', '退款GMV', '视频直接支付GMV', '直播支付GMV',
@@ -320,18 +325,22 @@ export async function readBusinessSources(requestedSource: BusinessSource = 'all
   ]) : [[], [], [], [], [], []];
   const completedAt = new Date().toISOString();
   const wanjiaValidation = validateWanjiaCurrentState(merchants, completedAt);
-  const currentWanjia = wanjiaValidation.records;
+  const currentWanjia = wanjiaValidation.state === 'realtime_validated' ? wanjiaValidation.records : [];
+  const latestWanjia = wanjiaValidation.records;
   const durationMs = Date.now() - startedAt;
   const health = (recordCount: number) => ({ recordCount, durationMs, lastSuccessAt: completedAt, safeCode: null });
   return {
     wanjia: {
       summary: summarizeWanjia(currentWanjia), records: buildWanjiaRecords(currentWanjia),
-      health: health(currentWanjia.length), contractVersion: '1.4',
+      latestSnapshot: latestWanjia.length ? {
+        dataDate: wanjiaValidation.dataDate, records: buildWanjiaRecords(latestWanjia).records,
+      } : null,
+      health: health(latestWanjia.length), contractVersion: '1.4',
       dataStatus: {
         state: wanjiaValidation.state, validation: wanjiaValidation.validation,
-        dataDate: wanjiaValidation.dataDate, lastSyncedAt: completedAt,
+        dataDate: wanjiaValidation.dataDate, latestRecordCount: latestWanjia.length, lastSyncedAt: completedAt,
         sourceLabel: '万嘉 ERP / 林客当前经营状态',
-        sourceTables: ['01.04.03｜林客商家当前经营状态'],
+        sourceTables: wanjiaCurrentTableName ? [wanjiaCurrentTableName] : [],
         missingPreferredTables: ['01.04.04｜林客每日汇总', '01.04.05｜林客异常与待办'],
       },
     },

@@ -1,20 +1,48 @@
-import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.1';
-import { createSupabaseAuth } from '../supabase-auth.mjs?v=2.12.1';
-import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.1';
-import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.1';
-import { createOperatingLoop } from './operating-loop.mjs?v=2.12.1';
-import { createSyncController } from './sync-controller.mjs?v=2.12.1';
-import { createPushClient } from './push-notifications.mjs?v=2.12.1';
-import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.1';
-import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.1';
-import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.1';
-import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.1';
-import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.1';
+import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.2';
+import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.2';
+import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.2';
+import { createOperatingLoop } from './operating-loop.mjs?v=2.12.2';
+import { createSyncController } from './sync-controller.mjs?v=2.12.2';
+import { createPushClient } from './push-notifications.mjs?v=2.12.2';
+import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.2';
+import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.2';
+import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.2';
+import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.2';
+import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.2';
 
 export const BROWSER_SUPABASE_CONFIG = Object.freeze({
   url: 'https://dtwvyramgbwtlyhmkhkd.supabase.co',
   anonKey: 'sb_publishable_a9d0ekZtcMn6oce51UdV0g_j7_BmVjg',
 });
+
+export function createSupabaseReachability({
+  url, anonKey, fetchImpl = globalThis.fetch,
+  browserOnline = () => globalThis.navigator?.onLine !== false,
+} = {}) {
+  let lastProbeReachedServer = false;
+  let pending;
+  const isOnline = () => browserOnline() || lastProbeReachedServer;
+  async function checkConnection() {
+    if (browserOnline()) return true;
+    if (!pending) {
+      pending = Promise.resolve().then(async () => {
+        try {
+          await fetchImpl(new URL('/auth/v1/health', url), {
+            headers: { apikey: anonKey }, cache: 'no-store', signal: AbortSignal.timeout(4_000),
+          });
+          // An HTTP response proves reachability. Auth and source requests still validate their own status.
+          lastProbeReachedServer = true;
+          return true;
+        } catch {
+          lastProbeReachedServer = false;
+          return false;
+        }
+      }).finally(() => { pending = null; });
+    }
+    return pending;
+  }
+  return { isOnline, checkConnection };
+}
 
 function readJson(storage, key, fallback = {}) {
   try { return JSON.parse(storage.getItem(key) || '') || fallback; } catch { return fallback; }
@@ -98,29 +126,31 @@ async function saveKnowledgeContext(fetchImpl, config, token, index) {
 
 export async function createBrowserOperatingRuntime({
   storage, store, deviceId, now = () => new Date().toISOString(), fetchImpl = globalThis.fetch,
-  eventTarget = globalThis, document = globalThis.document, onSyncStatus = () => {}, onSyncConflict = () => {},
+  eventTarget = globalThis, document = globalThis.document, ownerAccessToken, ownerUserId, isOnline, onSyncStatus = () => {}, onSyncConflict = () => {},
 } = {}) {
   if (!storage || !store || typeof fetchImpl !== 'function') return null;
   const config = { ...BROWSER_SUPABASE_CONFIG, ...readJson(storage, 'zos_supabase_config') };
-  let session = readJson(storage, 'zos_supabase_session');
-  if (!session.userId || !session.accessToken) return null;
+  const session = ownerUserId ? { userId: ownerUserId } : readJson(storage, 'zos_supabase_session');
+  if (!session.userId || (!ownerAccessToken && !session.accessToken)) return null;
 
-  if (session.refreshToken) {
-    try {
-      const refreshed = await createSupabaseAuth({ ...config, fetchImpl }).refreshSession(session.refreshToken);
-      session = { ...session, ...refreshed };
-      storage.setItem('zos_supabase_session', JSON.stringify(session));
-    } catch { /* The existing access token may still be valid; protected calls decide safely. */ }
-  }
-  const getAccessToken = async () => session.accessToken;
+  let realtimeSignal;
+  let lastToken;
+  const getAccessToken = async () => {
+    const token = ownerAccessToken ? await ownerAccessToken() : session.accessToken;
+    if (token !== lastToken) {
+      lastToken = token;
+      await realtimeSignal?.setAccessToken(token);
+    }
+    return token;
+  };
   const transport = createSupabaseTransport({ ...config, getAccessToken, fetchImpl });
   const snapshot = store.load();
   const initialBriefs = (snapshot.collections.inbox || []).filter((item) => item.kind === 'daily_brief');
 
   const operatingLoop = createOperatingLoop({
     userId: session.userId, deviceId, now,
-    refreshBusiness: (source) => fetchBusinessData({
-      ...config, accessToken: session.accessToken, source, history: source === 'wanjia', fetchImpl,
+    refreshBusiness: async (source) => fetchBusinessData({
+      ...config, accessToken: await getAccessToken(), source, history: source === 'wanjia', fetchImpl,
     }),
     approvalClient: createFeishuApprovalClient({ ...config, getAccessToken, fetchImpl }),
     initialState: {
@@ -129,13 +159,13 @@ export async function createBrowserOperatingRuntime({
       briefs: initialBriefs,
     },
     getTasks: () => store.load().collections.tasks || [],
-    saveSnapshots: (rows) => upsert(fetchImpl, config.url, config.anonKey, session.accessToken,
+    saveSnapshots: async (rows) => upsert(fetchImpl, config.url, config.anonKey, await getAccessToken(),
       'zos_business_snapshots', 'user_id,source,metric_key,captured_on', rows.map((row) => ({
         user_id: session.userId, source: row.source, metric_key: row.metricKey,
         metric_value: row.value, source_updated_at: row.sourceUpdatedAt,
         captured_on: row.capturedOn, contract_version: row.contractVersion,
       }))),
-    saveHealth: (row) => upsert(fetchImpl, config.url, config.anonKey, session.accessToken,
+    saveHealth: async (row) => upsert(fetchImpl, config.url, config.anonKey, await getAccessToken(),
       'zos_source_health', 'user_id,source', [{
         user_id: session.userId, source: row.source, state: row.state,
         last_success_at: row.lastSuccessAt, last_attempt_at: row.checkedAt,
@@ -161,13 +191,13 @@ export async function createBrowserOperatingRuntime({
     },
     loadBaseRevisions: () => store.loadBaseRevisions(),
     saveBaseRevisions: (revisions) => store.saveBaseRevisions(revisions),
-    eventTarget, visibility: document,
+    eventTarget, visibility: document, isOnline,
     onStatus: onSyncStatus,
     onConflict: onSyncConflict,
   });
   const browserWindow = document?.defaultView || eventTarget || globalThis;
   const WebSocketImpl = browserWindow?.WebSocket || globalThis.WebSocket;
-  const realtimeSignal = typeof WebSocketImpl === 'function'
+  realtimeSignal = typeof WebSocketImpl === 'function'
     ? createRealtimeSyncSignal({
       userId: session.userId,
       getAccessToken,
@@ -184,13 +214,13 @@ export async function createBrowserOperatingRuntime({
 
   return {
     operatingLoop, syncController, realtimeSignal, session,
-    pushClient: createPushClient({ ...config, accessToken: session.accessToken, fetchImpl }),
-    loadIntelligence: (options) => loadIntelligenceRows(fetchImpl, config, session.accessToken, options),
-    loadExternalCalendar: (options) => loadExternalCalendar(fetchImpl, config, session.accessToken, options),
-    loadKnowledgeContextStatus: () => loadKnowledgeContextStatus(fetchImpl, config, session.accessToken),
-    saveKnowledgeContext: (index) => saveKnowledgeContext(fetchImpl, config, session.accessToken, index),
+    pushClient: createPushClient({ ...config, getAccessToken, fetchImpl }),
+    loadIntelligence: async (options) => loadIntelligenceRows(fetchImpl, config, await getAccessToken(), options),
+    loadExternalCalendar: async (options) => loadExternalCalendar(fetchImpl, config, await getAccessToken(), options),
+    loadKnowledgeContextStatus: async () => loadKnowledgeContextStatus(fetchImpl, config, await getAccessToken()),
+    saveKnowledgeContext: async (index) => saveKnowledgeContext(fetchImpl, config, await getAccessToken(), index),
     aiAssistant: createAiAssistantClient({ ...config, getAccessToken, fetchImpl }),
     exchangeRealtimeSdp: createRealtimeSessionExchange({ ...config, getAccessToken, fetchImpl }),
-    diagnoseWanjiaSchema: () => fetchWanjiaSchema({ ...config, accessToken: session.accessToken, fetchImpl }),
+    diagnoseWanjiaSchema: async () => fetchWanjiaSchema({ ...config, accessToken: await getAccessToken(), fetchImpl }),
   };
 }

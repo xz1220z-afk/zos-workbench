@@ -1,5 +1,5 @@
-import { buildWanjiaHistoryModel } from './wanjia-history.mjs?v=2.12.1';
-import { buildWanjiaOpsNavigation } from './wanjia-ops-navigation.mjs?v=2.12.1';
+import { buildWanjiaHistoryModel } from './wanjia-history.mjs?v=2.12.2';
+import { buildWanjiaOpsNavigation } from './wanjia-ops-navigation.mjs?v=2.12.2';
 
 const STATUS_LABELS = Object.freeze({
   realtime_validated: '实时已校验',
@@ -80,7 +80,7 @@ export function buildWanjiaDataStatus(source = null, options = {}) {
     historical_snapshot: '当前为历史林客快照，不代表今日实时经营结果。',
   }[state];
   return {
-    state, label: STATUS_LABELS[state], message, dataDate, lastSyncedAt,
+    state, label: STATUS_LABELS[state], message, dataDate, lastSyncedAt, latestRecordCount: declared.latestRecordCount ?? null,
     sourceLabel: declared.sourceLabel || (state === 'historical_snapshot' ? '旧林客快照 / 历史月报' : '万嘉 ERP / 林客每日数据'),
     sourceTables: Array.isArray(declared.sourceTables) ? declared.sourceTables : [],
     missingPreferredTables: Array.isArray(declared.missingPreferredTables) ? declared.missingPreferredTables : [],

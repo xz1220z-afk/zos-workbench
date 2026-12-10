@@ -23,3 +23,16 @@ export function chunkIntelligenceRows(rows = [], size = 50) {
   for (let index = 0; index < rows.length; index += safeSize) chunks.push(rows.slice(index, index + safeSize));
   return chunks;
 }
+
+export async function persistIntelligenceSource(userId, rows, { readStatuses, writeRows }) {
+  const batches = chunkIntelligenceRows(prepareIntelligenceRows(userId, rows));
+  let count = 0;
+  for (const batch of batches) {
+    const { data, error } = await readStatuses(batch.map((item) => item.external_id));
+    if (error) return { count, safeCode: 'intelligence_cache_status_read_failed' };
+    const result = await writeRows(prepareIntelligenceRows(userId, batch, data || []));
+    if (result.error) return { count, safeCode: 'intelligence_cache_write_failed' };
+    count += batch.length;
+  }
+  return { count, safeCode: null };
+}

@@ -61,6 +61,7 @@ test('manual and automatic refreshes share one in-flight operation', async () =>
   const second = controller.refresh('manual');
 
   assert.equal(first, second);
+  await Promise.resolve();
   assert.deepEqual(calls, ['startup']);
   pending.resolve({ succeeded: ['wanjia'], failed: [] });
   await first;
@@ -178,4 +179,27 @@ test('partial refresh never advances the last complete success timestamp', async
 
   assert.equal(controller.getStatus().phase, 'partial');
   assert.equal(controller.getStatus().lastSuccessAt, completeAt);
+});
+
+test('network loss publishes offline immediately and an in-flight result cannot clear it', async () => {
+  const eventTarget = new EventTarget();
+  const pending = deferred();
+  let online = true;
+  const controller = createAutoRefreshController({
+    refreshAll: () => pending.promise,
+    eventTarget,
+    visibility: makeVisibility(),
+    clock: makeClock(1_000),
+    isOnline: () => online,
+  });
+  controller.start();
+  const refreshing = controller.refresh();
+  online = false;
+  eventTarget.dispatchEvent(new Event('offline'));
+  assert.equal(controller.getStatus().phase, 'offline');
+  pending.resolve({ succeeded: ['wanjia'], failed: [] });
+  await refreshing;
+  assert.equal(controller.getStatus().phase, 'offline');
+  assert.equal(controller.getStatus().lastSuccessAt, null);
+  controller.stop();
 });

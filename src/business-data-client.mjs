@@ -64,6 +64,13 @@ function businessDataError(status, body) {
   return new Error(reason ? `Business data request failed (${status}): ${reason}${missingFields}` : `Business data request failed (${status})`);
 }
 
+export function businessRecordRows(payload = {}) {
+  const records = payload?.records;
+  if (Array.isArray(records)) return records;
+  if (Array.isArray(records?.records)) return records.records;
+  return Array.isArray(payload?.projects) ? payload.projects : [];
+}
+
 export async function fetchBusinessData({ url, anonKey, accessToken, source, history = false, from, to, fetchImpl = fetch }) {
   required(url, 'url');
   required(anonKey, 'anonKey');
@@ -78,23 +85,17 @@ export async function fetchBusinessData({ url, anonKey, accessToken, source, his
   if (data?.meta?.mode !== 'read_only') throw new Error('Business data response is not read-only');
   if (source) {
     const selected = data?.[source] || {};
-    const nestedRecords = selected?.records;
-    const records = Array.isArray(nestedRecords)
-      ? nestedRecords
-      : Array.isArray(nestedRecords?.records)
-        ? nestedRecords.records
-        : Array.isArray(selected?.projects)
-          ? selected.projects
-          : [];
     const normalized = {
       source,
       mode: data.meta.mode,
       summary: selected.summary || {},
-      records,
+      records: businessRecordRows(selected),
       health: selected.health || null,
       contractVersion: selected.contractVersion || data.meta.contractVersion || null,
       fetchedAt: data.meta.fetchedAt || null,
     };
+    if (selected.latestSnapshot) normalized.latestSnapshot = selected.latestSnapshot;
+    if (selected.dataStatus) normalized.dataStatus = selected.dataStatus;
     const history = selected.history || selected.historical || null;
     // Keep the existing read-only contract byte-for-byte stable for every
     // source that does not expose a historical adapter yet.

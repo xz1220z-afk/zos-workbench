@@ -82,3 +82,9 @@ test('pagination advances only with a new non-empty token', () => {
   assert.equal(nextCalendarPageToken({ has_more: true, page_token: 'same' }, 'same'), null);
   assert.equal(nextCalendarPageToken({ has_more: false, page_token: 'next' }, ''), null);
 });
+
+test('does not select a different explicit Feishu owner or accept invalid timestamp ranges', () => {
+  assert.equal(userIdForEmail({ user_list: [{ user_id: 'other', email: 'other@example.com' }] }, 'owner@example.com'), null);
+  assert.equal(primaryCalendarId({ calendars: [{ user_id: 'other', calendar: { calendar_id: 'other-primary' } }] }, 'owner'), null);
+  assert.equal(feishuTimeToIso({ timestamp: '1e21' }).iso, null);
+});

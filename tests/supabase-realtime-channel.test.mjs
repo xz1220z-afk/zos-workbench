@@ -48,6 +48,11 @@ test('repository-owned realtime channel joins only the owner-filtered table and 
   const join = harness.sockets[0].sent.find((item) => item.event === 'phx_join');
   assert.equal(join.topic, 'realtime:public:zos_records');
   assert.equal(join.payload.access_token, 'access-1');
+  assert.equal(statuses.at(-1).phase, 'connecting');
+  harness.sockets[0].emit('message', { data: JSON.stringify({
+    topic: join.topic, event: 'phx_reply', ref: join.ref, payload: { status: 'ok' },
+  }) });
+  assert.equal(statuses.at(-1).phase, 'connected');
   assert.deepEqual(join.payload.config.postgres_changes, [{ event: '*', schema: 'public', table: 'zos_records', filter: 'user_id=eq.owner-user' }]);
 
   harness.sockets[0].emit('message', { data: JSON.stringify({ topic: join.topic, event: 'postgres_changes', payload: { data: { type: 'UPDATE', record: { secret: 'discarded upstream' } } } }) });

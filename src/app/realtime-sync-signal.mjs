@@ -42,9 +42,11 @@ export function createRealtimeSyncSignal({
       if (!started || expectedGeneration !== generation) return;
       try {
         await onSignal(reason);
-        publish({ phase: 'ready', safeCode: null });
+        if (started && expectedGeneration === generation && status.safeCode === 'realtime_sync_failed') {
+          publish({ safeCode: null });
+        }
       } catch {
-        publish({ phase: 'attention', safeCode: 'realtime_sync_failed' });
+        if (started && expectedGeneration === generation) publish({ safeCode: 'realtime_sync_failed' });
       }
     }, debounceMs);
   }
@@ -55,31 +57,54 @@ export function createRealtimeSyncSignal({
     broadcast?.postMessage?.({ type: 'zos-records-changed', source: instanceId });
   }
 
+  function stop() {
+    if (!started && !channel && !broadcast) return;
+    started = false;
+    generation += 1;
+    if (timer) clock.clearTimeout?.(timer);
+    timer = null;
+    channel?.stop?.();
+    channel = null;
+    if (broadcast) broadcast.onmessage = null;
+    broadcast?.close?.();
+    broadcast = null;
+    currentToken = '';
+    publish({ phase: 'stopped', safeCode: null });
+  }
+
   return {
     async start() {
       if (started) return;
-      const token = await getAccessToken();
-      if (!token) throw new Error('authentication_required');
-      generation += 1;
+      const attempt = ++generation;
       started = true;
-      currentToken = token;
-      if (typeof BroadcastChannelImpl === 'function') {
-        broadcast = new BroadcastChannelImpl(`zos-records:${userId}`);
-        broadcast.onmessage = (event) => {
-          const message = event?.data;
-          if (message?.type !== 'zos-records-changed' || message.source === instanceId) return;
-          schedule('realtime-tab-signal');
-        };
+      const isCurrent = () => started && attempt === generation;
+      try {
+        const token = await getAccessToken();
+        if (!isCurrent()) return;
+        if (!token) throw new Error('authentication_required');
+        currentToken = token;
+        if (typeof BroadcastChannelImpl === 'function') {
+          broadcast = new BroadcastChannelImpl(`zos-records:${userId}`);
+          broadcast.onmessage = (event) => {
+            const message = event?.data;
+            if (!isCurrent() || message?.type !== 'zos-records-changed' || message.source === instanceId) return;
+            schedule('realtime-tab-signal');
+          };
+        }
+        channel = channelFactory({
+          userId,
+          filter: `user_id=eq.${userId}`,
+          accessToken: token,
+          onChange: () => { if (isCurrent()) databaseChange(); },
+          onStatus: (next) => { if (isCurrent()) publish(next || {}); },
+        });
+        await channel?.start?.();
+      } catch (error) {
+        if (isCurrent()) {
+          stop();
+          throw error;
+        }
       }
-      channel = channelFactory({
-        userId,
-        filter: `user_id=eq.${userId}`,
-        accessToken: token,
-        onChange: databaseChange,
-        onStatus: (next) => publish(next || {}),
-      });
-      await channel?.start?.();
-      publish({ phase: 'ready', safeCode: null });
     },
 
     async setAccessToken(token) {
@@ -89,21 +114,7 @@ export function createRealtimeSyncSignal({
       await channel?.setAccessToken?.(token);
     },
 
-    stop() {
-      if (!started && !channel && !broadcast) return;
-      started = false;
-      generation += 1;
-      if (timer) clock.clearTimeout?.(timer);
-      timer = null;
-      channel?.stop?.();
-      channel = null;
-      if (broadcast) broadcast.onmessage = null;
-      broadcast?.close?.();
-      broadcast = null;
-      currentToken = '';
-      publish({ phase: 'stopped', safeCode: null });
-    },
-
+    stop,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

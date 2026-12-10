@@ -6,7 +6,21 @@ function count(value) {
   return rows(value).length;
 }
 
+export function homeDataUnverified({ autoRefresh, online } = {}) {
+  if (online === false) return true;
+  if (!autoRefresh) return false;
+  return !autoRefresh.lastSuccessAt || ['offline', 'stale', 'partial', 'authentication_required'].includes(autoRefresh.phase);
+}
+
 export function buildWorkHomepagePresence(model = {}) {
+  if (homeDataUnverified(model)) return {
+    kicker: '工作首页',
+    title: '今日数据待核验',
+    summary: '可查看本机已有记录。同步成功后可核对待决策、日程与经营数据。',
+    primaryAction: { label: '查看数据健康', target: 'health' },
+    secondaryAction: { label: '快速收集', event: 'quick-capture' },
+    tone: 'priority',
+  };
   const decisions = rows(model.decisions);
   const dates = rows(model.importantDates?.work);
   const actions = rows(model.todayTop3);

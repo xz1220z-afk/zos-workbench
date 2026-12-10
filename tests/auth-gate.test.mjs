@@ -171,3 +171,129 @@ test('magic-link compatibility still passes through owner verification before au
   assert.equal(state.status, 'authorized');
   assert.deepEqual(calls, ['#access_token=temporary', 'access-1']);
 });
+
+test('offline startup keeps the saved session available for online owner verification', async () => {
+  const storage = createMemoryStorage({
+    [AUTH_STORAGE_KEYS.session]: JSON.stringify(session()),
+  });
+  let online = false;
+  let verifications = 0;
+  const gate = createAuthGate({
+    auth: { refreshSession: async () => session('owner-user', '2') },
+    verifyOwner: async () => { verifications += 1; return { state: 'authorized' }; },
+    storage,
+    deviceId: 'device-1',
+    isOnline: () => online,
+  });
+  assert.equal((await gate.bootstrap()).reason, 'offline_verification_required');
+  assert.equal(gate.getSession(), null);
+  assert.equal(verifications, 0);
+  assert.deepEqual(JSON.parse(storage.getItem(AUTH_STORAGE_KEYS.session)), session());
+
+  online = true;
+  assert.equal((await gate.bootstrap()).status, 'authorized');
+  assert.equal(verifications, 1);
+});
+
+test('storage read failure still allows a verified tab-only session', async () => {
+  const unavailable = () => { throw new Error('storage unavailable'); };
+  const gate = createAuthGate({
+    auth: { signInWithPassword: async () => session() },
+    verifyOwner: async () => ({ state: 'authorized' }),
+    storage: { getItem: unavailable, setItem: unavailable, removeItem: unavailable },
+    deviceId: 'device-1',
+  });
+  assert.equal((await gate.bootstrap()).status, 'signed_out');
+  assert.equal((await gate.signInWithPassword('owner@example.com', 'test-password')).status, 'authorized');
+  assert.deepEqual(gate.getSession(), session());
+});
+
+function expiringSession(suffix, expires) {
+  const payload = Buffer.from(JSON.stringify({ exp: expires / 1000 })).toString('base64url');
+  return { ...session('owner-user', suffix), accessToken: `header.${payload}.${suffix}` };
+}
+
+test('protected requests share one renewal and use a freshly owner-verified token', async () => {
+  let timestamp = Date.parse('2026-12-10T01:00:00Z');
+  const original = expiringSession('original', timestamp + 3600_000);
+  const storage = createMemoryStorage();
+  const verificationCalls = [];
+  const refreshCalls = [];
+  const gate = createAuthGate({
+    auth: {
+      signInWithPassword: async () => original,
+      refreshSession: async (token) => {
+        refreshCalls.push(token);
+        return expiringSession('renewed', timestamp + 3600_000);
+      },
+    },
+    verifyOwner: async (token) => { verificationCalls.push(token); return { state: 'authorized' }; },
+    storage, deviceId: 'test', now: () => new Date(timestamp),
+  });
+  await gate.signInWithPassword('owner@example.com', 'fake-password');
+  assert.equal(await gate.getAccessToken(), original.accessToken);
+  assert.deepEqual(refreshCalls, []);
+  timestamp += 3550_000;
+  const [first, second] = await Promise.all([gate.getAccessToken(), gate.getAccessToken()]);
+  assert.equal(first, second);
+  assert.notEqual(first, original.accessToken);
+  assert.deepEqual(verificationCalls, [original.accessToken, first]);
+  assert.deepEqual(refreshCalls, [original.refreshToken]);
+  assert.equal(JSON.parse(storage.getItem(AUTH_STORAGE_KEYS.session)).accessToken, first);
+});
+
+test('rejected renewal locks the session and drops persisted credentials', async () => {
+  let timestamp = Date.parse('2026-12-10T01:00:00Z');
+  const storage = createMemoryStorage();
+  const gate = createAuthGate({
+    auth: {
+      signInWithPassword: async () => expiringSession('original', timestamp + 1000),
+      refreshSession: async () => { throw Object.assign(new Error('revoked'), { status: 400 }); },
+    },
+    verifyOwner: async () => ({ state: 'authorized' }),
+    storage, deviceId: 'test', now: () => new Date(timestamp),
+  });
+  await gate.signInWithPassword('owner@example.com', 'fake-password');
+  timestamp += 2000;
+  await assert.rejects(gate.getAccessToken(), /authentication_required/);
+  assert.equal(gate.getState().status, 'signed_out');
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session), null);
+});
+
+test('signing out while renewing prevents a late response from restoring the session', async () => {
+  let timestamp = Date.parse('2026-12-10T01:00:00Z');
+  let finish;
+  let started;
+  const refreshStarted = new Promise((resolve) => { started = resolve; });
+  const storage = createMemoryStorage();
+  const gate = createAuthGate({
+    auth: {
+      signInWithPassword: async () => expiringSession('original', timestamp + 1000),
+      refreshSession: () => new Promise((resolve) => { finish = resolve; started(); }),
+    },
+    verifyOwner: async () => ({ state: 'authorized' }),
+    storage, deviceId: 'test', now: () => new Date(timestamp),
+  });
+  await gate.signInWithPassword('owner@example.com', 'fake-password');
+  timestamp += 2000;
+  const pending = gate.getAccessToken();
+  await refreshStarted;
+  await gate.signOut();
+  finish(expiringSession('late', timestamp + 3600_000));
+  await assert.rejects(pending, /authentication_required/);
+  assert.equal(gate.getState().status, 'signed_out');
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session), null);
+});
+
+test('a successful connection check restores the session only after owner verification', async () => {
+  const storage = createMemoryStorage({ [AUTH_STORAGE_KEYS.session]: JSON.stringify(session()) });
+  const checks = [];
+  const gate = createAuthGate({
+    storage, deviceId: 'device-1', isOnline: () => false,
+    checkConnection: async () => { checks.push('connection'); return true; },
+    auth: { refreshSession: async () => { checks.push('refresh'); return session('owner-user', '2'); } },
+    verifyOwner: async () => { checks.push('owner'); return { state: 'authorized' }; },
+  });
+  assert.equal((await gate.bootstrap()).status, 'authorized');
+  assert.deepEqual(checks, ['connection', 'refresh', 'owner']);
+});

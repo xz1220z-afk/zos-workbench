@@ -116,3 +116,6 @@ assert.match(historyMigration, /auth\.uid\(\) = user_id/i);
 assert.doesNotMatch(historyMigration, /service_role/i);
 
 console.log('Business Edge Function safety checks passed');
+
+// The live ERP table metadata uses a space after its numeric prefix.
+assert.match(sharedBusiness, /resolveTableByNames\(wanjiaAppToken, wanjiaTables, \[\s*'01\.04\.03 林客商家当前经营状态',\s*'01\.04\.03｜林客商家当前经营状态'/);

@@ -1,4 +1,4 @@
-import { applyRemoteSnapshot, resolveConflict, toCloudRow } from '../sync-engine.mjs?v=2.12.1';
+import { applyRemoteSnapshot, resolveConflict, toCloudRow } from '../sync-engine.mjs?v=2.12.2';
 
 function required(value, name) {
   if (!value) throw new Error(`${name} is required`);
@@ -36,6 +36,7 @@ export function createSyncController(config = {}) {
   let started = false;
   let queuedTimer = null;
   let activeSync = null;
+  let activeRequest = null;
   let followUpReason = null;
   let retryTimer = null;
   let stopped = false;
@@ -71,16 +72,20 @@ export function createSyncController(config = {}) {
   }
 
   async function sync(reason = 'manual') {
+    if (stopped) throw new Error('sync_stopped');
     if (activeSync) return activeSync;
     if (!isOnline()) {
-      updateStatus({ phase: 'offline', reason, pendingUploads: Math.max(1, status.pendingUploads), nextRetryAt: null });
+      updateStatus({ phase: 'offline', reason, nextRetryAt: null });
       return { offline: true, conflicts: [], uploads: [] };
     }
+    const request = new AbortController();
+    activeRequest = request;
     activeSync = (async () => {
       clearRetry();
       updateStatus({ phase: 'started', reason, lastAttemptAt: now(), nextRetryAt: null, safeCode: null });
       try {
-        const remoteRows = await transport.pull(userId);
+        const remoteRows = await transport.pull(userId, { signal: request.signal });
+        request.signal.throwIfAborted();
         const result = applyRemoteSnapshot({
           local: readSyncState() || {},
           remoteRows,
@@ -89,7 +94,8 @@ export function createSyncController(config = {}) {
         });
         conflicts = result.conflicts;
         writeState({ ...result.collections, tombstones: result.tombstones });
-        if (result.uploads.length) await transport.upsert(result.uploads);
+        if (result.uploads.length) await transport.upsert(result.uploads, { signal: request.signal });
+        request.signal.throwIfAborted();
         saveBaseRevisions(result.baseRevisions);
         if (conflicts.length) onConflict(conflicts.slice());
         updateStatus({
@@ -99,10 +105,13 @@ export function createSyncController(config = {}) {
         });
         return result;
       } catch (error) {
-        status.attempts += 1;
-        queueRetry(reason);
+        if (!request.signal.aborted) {
+          status.attempts += 1;
+          queueRetry(reason);
+        }
         throw error;
       } finally {
+        activeRequest = null;
         activeSync = null;
         if (followUpReason && !stopped) {
           const reason = followUpReason;
@@ -155,6 +164,7 @@ export function createSyncController(config = {}) {
     },
     stop() {
       stopped = true;
+      activeRequest?.abort();
       started = false;
       eventTarget?.removeEventListener?.('online', onlineHandler);
       eventTarget?.removeEventListener?.('zos:local-change', localChangeHandler);

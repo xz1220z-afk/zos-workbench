@@ -84,9 +84,8 @@ test('server refresh updates business caches and isolates Feishu from public int
   assert.match(source, /readAihotSource\(/);
   assert.match(source, /intelligence_feishu/);
   assert.match(source, /intelligence_aihot/);
-  assert.match(source, /prepareIntelligenceRows/);
-  assert.match(source, /chunkIntelligenceRows/);
+  assert.match(source, /persistIntelligenceSource/);
   assert.match(source, /zos_intelligence_items/);
-  assert.match(source, /prepareIntelligenceRows\(ownerId/);
+  assert.match(source, /persistIntelligenceSource\(ownerId/);
   assert.doesNotMatch(source, /raw_body|article_body|full_content/i);
 });

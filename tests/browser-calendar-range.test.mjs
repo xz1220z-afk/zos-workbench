@@ -79,3 +79,26 @@ test('browser runtime exposes an owner-authenticated realtime SDP exchange', asy
   assert.match(calls.at(-1).url, /\/functions\/v1\/zos-ai-realtime-session$/);
   assert.equal(calls.at(-1).init.headers.Authorization, 'Bearer access-token');
 });
+
+test('protected browser readers and reminders obtain the current owner token per request', async () => {
+  let token = 'first-token';
+  const calls = [];
+  const runtime = await createBrowserOperatingRuntime({
+    storage: signedInStorage(),
+    store: { load: () => ({ collections: { inbox: [] } }) },
+    deviceId: 'd1',
+    ownerUserId: 'user-1',
+    ownerAccessToken: async () => token,
+    fetchImpl: async (url, init) => {
+      calls.push({ url: String(url), token: init.headers.Authorization });
+      return jsonResponse({ items: [], state: 'synced' });
+    },
+  });
+  await runtime.loadExternalCalendar();
+  token = 'renewed-token';
+  await Promise.all([
+    runtime.loadIntelligence(), runtime.loadKnowledgeContextStatus(), runtime.pushClient.status(),
+  ]);
+  assert.equal(calls[0].token, 'Bearer first-token');
+  assert.deepEqual(calls.slice(1).map((call) => call.token), Array(3).fill('Bearer renewed-token'));
+});

@@ -1,3 +1,5 @@
+const PULL_PAGE_SIZE = 500;
+
 function required(value, name) {
   if (!value) throw new Error(`${name} is required`);
   return value;
@@ -29,8 +31,26 @@ export function createSupabaseTransport({ url, anonKey, getAccessToken = async (
       const requestUrl = new URL(endpoint(url, '/rest/v1/zos_records'));
       requestUrl.searchParams.set('user_id', `eq.${userId}`);
       requestUrl.searchParams.set('select', '*');
-      const response = await fetchImpl(requestUrl.toString(), { headers: await authHeaders(), signal: options.signal });
-      return parseResponse(response);
+      requestUrl.searchParams.set('order', 'id.asc');
+      requestUrl.searchParams.set('limit', String(PULL_PAGE_SIZE));
+      const rows = [];
+      let cursor;
+      while (true) {
+        if (cursor) requestUrl.searchParams.set('id', `gt.${cursor}`);
+        const response = await fetchImpl(requestUrl.toString(), { headers: await authHeaders(), signal: options.signal });
+        const page = await parseResponse(response);
+        if (!Array.isArray(page)) throw new Error('Supabase returned an invalid sync page');
+        rows.push(...page);
+        const range = response.headers.get('content-range')?.match(/^(\d+)-(\d+)\/(\d+)$/);
+        const more = page.length && (page.length >= PULL_PAGE_SIZE || response.status === 206
+          || (range && Number(range[2]) + 1 < Number(range[3])));
+        if (!more) return rows;
+        const next = page.at(-1)?.id;
+        if (typeof next !== 'string' || !next || (cursor && next <= cursor)) {
+          throw new Error('Supabase returned an invalid sync cursor');
+        }
+        cursor = next;
+      }
     },
 
     async upsert(rows, options = {}) {

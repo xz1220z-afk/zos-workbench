@@ -182,7 +182,8 @@ export function buildWanjiaHistoryModel(history = null, options = {}) {
   const sourceKinds = new Set(scoped.map((row) => row.sourceKind));
   const metricRisk = sourceKinds.has('period_snapshot') || sourceKinds.has('unknown') ? '口径不可累计' : null;
   const incrementRows = scoped.filter((row) => row.sourceKind === 'daily_increment');
-  const snapshotRows = allRows.filter((row) => row.sourceKind === 'period_snapshot');
+  const scopedSnapshotMerchants = new Set(scoped.filter((row) => row.sourceKind === 'period_snapshot').map((row) => row.merchantId));
+  const snapshotRows = allRows.filter((row) => row.sourceKind === 'period_snapshot' && scopedSnapshotMerchants.has(row.merchantId));
   const currentRows = metricRisk ? [] : incrementRows;
   const paymentGmv = currentRows.length ? sumMetric(currentRows, 'paymentGmv') : snapshotsDelta(snapshotRows, 'paymentGmv', range);
   const redeemedGmv = currentRows.length ? sumMetric(currentRows, 'redeemedGmv') : snapshotsDelta(snapshotRows, 'redeemedGmv', range);
@@ -194,7 +195,9 @@ export function buildWanjiaHistoryModel(history = null, options = {}) {
     ? 'insufficient_history'
     : (history?.range?.status || 'ready');
   const insufficient = availability.state !== 'validated' || !scoped.length || snapshotRangeMissing || (!metricRisk && usableDays < Math.min(2, rangeDays(range.startDate, range.endDate).length));
-  const message = availability.state !== 'validated' || !scoped.length
+  const message = ['failed', 'pending'].includes(availability.state)
+    ? availability.label
+    : availability.state !== 'validated' || !scoped.length
     ? '历史数据积累中：对应日期尚无已校验的本地历史数据。'
     : snapshotRangeMissing ? '历史数据已验证，但缺少起始日前最近可用快照（insufficient_history）；不显示区间变化值。'
       : metricRisk ? '历史数据已验证：当前源数据为周期快照，禁止直接求和；区间变化按结束日快照减开始日前最近快照计算。'

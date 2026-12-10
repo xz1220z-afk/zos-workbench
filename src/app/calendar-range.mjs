@@ -1,6 +1,6 @@
 const VIEWS = new Set(['day', 'week', 'month', 'list']);
 
-function dateKey(value, timeZone = 'Asia/Shanghai') {
+export function dateKey(value, timeZone = 'Asia/Shanghai') {
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return String(value);
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) throw new Error('calendar_anchor_invalid');

@@ -188,6 +188,8 @@ test('controller reports queued local work while offline and resumes when online
     readState: () => ({ tasks: [] }), writeState: () => {},
   });
   controller.start();
+  await controller.sync('manual');
+  assert.equal(controller.getStatus().pendingUploads, 0);
   eventTarget.dispatchEvent(new Event('zos:local-change'));
   await clock.flush();
   assert.equal(controller.getStatus().phase, 'offline');
@@ -261,4 +263,22 @@ test('a realtime signal during an active pull schedules exactly one follow-up au
   await timer.flush();
   assert.equal(pulls, 2);
   assert.equal(controller.getStatus().reason, 'realtime-signal');
+});
+
+test('stopping an active sync blocks a late snapshot from being applied', async () => {
+  let resolvePull;
+  let requestSignal;
+  const controller = createSyncController({
+    userId: 'user-1', deviceId: 'mac-1',
+    transport: {
+      pull: (_, { signal }) => new Promise((resolve) => { requestSignal = signal; resolvePull = resolve; }),
+      upsert: () => assert.fail('must not upload'),
+    },
+    readState: () => ({ tasks: [] }), writeState: () => assert.fail('must not apply snapshot'),
+  });
+  const sync = controller.sync();
+  controller.stop();
+  assert.equal(requestSignal.aborted, true);
+  resolvePull([]);
+  await assert.rejects(sync, { name: 'AbortError' });
 });

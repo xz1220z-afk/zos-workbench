@@ -35,7 +35,7 @@ test('dashboard and life views render dynamic briefs through existing actions', 
   const work = { innerHTML: '' };
   renderDashboard(work, {
     decisions: [{ id: 'd-1', title: '确认报价', status: 'open', requiresCeoDecision: true }], importantDates: { work: [] }, todayTop3: [],
-    autoRefresh: {}, companyOperating: {}, mustRead: [], health: [], calendar: [], weather: {},
+    autoRefresh: { lastSuccessAt: '2026-12-10T01:30:00Z' }, companyOperating: {}, mustRead: [], health: [], calendar: [], weather: {},
   });
   assert.match(work.innerHTML, /今天有 1 件事需要你拍板/);
   assert.match(work.innerHTML, /data-page="decisions"/);
@@ -54,7 +54,7 @@ test('dashboard hero counts only unresolved CEO decisions instead of resolved hi
     ...Array.from({ length: 343 }, (_, index) => ({ id: `resolved-${index}`, status: 'resolved', title: '已解除历史' })),
   ];
   renderDashboard(work, {
-    decisions, importantDates: { work: [] }, todayTop3: [], autoRefresh: {}, companyOperating: {},
+    decisions, importantDates: { work: [] }, todayTop3: [], autoRefresh: { lastSuccessAt: '2026-12-10T01:30:00Z' }, companyOperating: {},
     mustRead: [], health: [], calendar: [], weather: {}, businessExceptions: [], calendarConflicts: [],
   });
   assert.match(work.innerHTML, /今天有 1 件事需要你拍板/);
@@ -81,4 +81,14 @@ test('history query applies range and filters in one render pass', async () => {
   assert.match(branch, /applyWanjiaHistoryQuery\(/);
   assert.doesNotMatch(branch, /setWanjiaHistoryRange\(/);
   assert.doesNotMatch(branch, /setWanjiaHistoryFilters\(/);
+});
+
+test('home distinguishes offline unknown counts from a successful empty refresh', () => {
+  const work = { innerHTML: '' };
+  renderDashboard(work, { online: false, autoRefresh: {}, decisions: [] });
+  assert.match(work.innerHTML, /今日数据待核验/);
+  assert.match(work.innerHTML, /待我决策<\/span><strong>待核验/);
+  assert.doesNotMatch(work.innerHTML, /暂未发现需要立即处理/);
+  renderDashboard(work, { autoRefresh: { lastSuccessAt: '2026-12-10T01:30:00Z' }, decisions: [] });
+  assert.match(work.innerHTML, /待我决策<\/span><strong>0/);
 });

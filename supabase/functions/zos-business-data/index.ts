@@ -22,21 +22,28 @@ function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: CORS_HEADERS });
 }
 
+function historyFailure(state: 'pending' | 'failed', label: string) {
+  return { availability: { state, source: 'local_sqlite', label, earliestDate: null, latestDate: null, batchCount: 0 }, rows: [] };
+}
+
 async function readWanjiaHistory(
   userId: string,
   searchParams: URLSearchParams,
 ) {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!supabaseUrl || !serviceRoleKey) return buildHistoryPayload([], []);
+  if (!supabaseUrl || !serviceRoleKey) return historyFailure('pending', '历史数据连接待配置');
   const supabase = createClient(supabaseUrl, serviceRoleKey);
-  const { data: batches, error: batchError } = await supabase
+  const { rows: batches, error: batchError } = await collectHistoryPages((from, to) => supabase
     .from('zos_wanjia_history_batches')
     .select('id,business_date,row_count,source_kind,validated_at')
     .eq('user_id', userId)
     .eq('validation_status', 'validated')
-    .order('business_date', { ascending: true });
-  if (batchError || !batches?.length) return buildHistoryPayload([], []);
+    .order('business_date', { ascending: true })
+    .order('id', { ascending: true })
+    .range(from, to));
+  if (batchError) return historyFailure('failed', '历史批次读取失败');
+  if (!batches.length) return buildHistoryPayload([], []);
 
   const batchIds = batches.map((batch: { id: number }) => batch.id);
   const { rows, error: rowError } = await collectHistoryPages((from, to) => supabase
@@ -46,7 +53,7 @@ async function readWanjiaHistory(
     .order('batch_id', { ascending: true })
     .order('merchant_id', { ascending: true })
     .range(from, to));
-  if (rowError) return buildHistoryPayload([], []);
+  if (rowError) return historyFailure('failed', '历史记录读取失败');
 
   const dateByBatch = new Map(batches.map((batch: { id: number; business_date: string; source_kind: string }) => [batch.id, batch]));
   const historyRows = (rows || []).map((row: Record<string, unknown>) => {
@@ -78,7 +85,11 @@ async function withOptionalHistory(
   searchParams: URLSearchParams,
 ) {
   if (!includeHistory || !['all', 'wanjia'].includes(requestedSource)) return payload;
-  return attachWanjiaHistory(payload, await readWanjiaHistory(identity.user.id, searchParams));
+  try {
+    return attachWanjiaHistory(payload, await readWanjiaHistory(identity.user.id, searchParams));
+  } catch {
+    return attachWanjiaHistory(payload, historyFailure('failed', '历史记录读取失败'));
+  }
 }
 
 Deno.serve(async (req) => {

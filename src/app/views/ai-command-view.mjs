@@ -1,5 +1,5 @@
-import { escapeHtml } from './view-utils.mjs?v=2.12.1';
-import { safeAiErrorMessage } from '../ai-error-messages.mjs?v=2.12.1';
+import { escapeHtml } from './view-utils.mjs?v=2.12.2';
+import { safeAiErrorMessage } from '../ai-error-messages.mjs?v=2.12.2';
 
 const SCOPES = Object.freeze([
   ['auto', '自动'], ['wanjia', '万嘉'], ['huahuo', '花火'], ['lingli', '玲丽'],
@@ -88,7 +88,7 @@ export function renderAiCommandHtml(model = {}) {
   const listening = voice.state === 'listening' || state === 'listening';
   const busy = ['routing', 'answering', 'executing'].includes(state);
   return `<section class="ai-command v25-glass-hero" data-ai-command-state="${escapeHtml(state)}">
-    <header class="ai-command-heading"><div><small>AI COMMAND · CONTROLLED EXECUTION</small><h2>说出你要完成的事</h2><p>不用先找页面。系统会选择业务数据、知识库或合适的 Agent，再把事实、判断与下一步分开给你。</p></div><div class="ai-command-boundary"><strong>C 级受控执行</strong><span>查询直接完成 · 草案可撤销 · 外部动作先确认</span></div></header>
+    <header class="ai-command-heading"><div><small>AI COMMAND · CONTROLLED EXECUTION</small><h2>说出你要完成的事</h2><p>输入问题，查询数据、分析问题或起草任务。</p></div><div class="ai-command-boundary"><strong>外部操作需确认</strong><span>查询与草案可直接在此完成</span></div></header>
     <form data-ai-command-form>
       <label for="aiCommandInput">任务</label>
       <div class="ai-command-composer">

@@ -1,6 +1,6 @@
-import { calendarLayout } from '../calendar-center.mjs?v=2.12.1';
-import { calendarEventCapabilities } from '../calendar-event.mjs?v=2.12.1';
-import { escapeHtml } from './view-utils.mjs?v=2.12.1';
+import { calendarLayout } from '../calendar-center.mjs?v=2.12.2';
+import { calendarEventCapabilities } from '../calendar-event.mjs?v=2.12.2';
+import { escapeHtml } from './view-utils.mjs?v=2.12.2';
 
 const COMPANY_LABELS = { wanjia: '万嘉', huahuo: '花火', lingli: '玲丽', life: '个人', ceo: 'CEO' };
 const SOURCE_LABELS = {
@@ -75,7 +75,10 @@ function externalSourceStatus(state, fetchedAt) {
     source_timeout: '外部日历连接超时',
     source_refresh_failed: '外部日历读取失败',
   };
-  const updated = fetchedAt ? ` · ${String(fetchedAt).slice(0, 16).replace('T', ' ')}` : '';
+  const date = fetchedAt ? new Date(fetchedAt) : null;
+  const updated = date && Number.isFinite(date.getTime())
+    ? ` · ${new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date)}（北京时间）`
+    : '';
   return `<span class="calendar-source-state" data-state="${escapeHtml(state || 'pending_configuration')}">${escapeHtml(labels[state] || labels.source_refresh_failed)}${escapeHtml(updated)}</span>`;
 }
 
@@ -200,7 +203,9 @@ export function renderCalendarHtml(viewModel = {}) {
   });
   const emptyState = externalCalendarState === 'synced'
     ? '<div class="v13-state" data-state="empty">当前时间范围没有日程。</div>'
-    : '<div class="v13-state" data-state="pending_configuration">外部日历尚未配置；ZOS 本地日程仍可正常使用。</div>';
+    : externalCalendarState === 'pending_configuration'
+      ? '<div class="v13-state" data-state="pending_configuration">外部日历尚未配置。可继续查看 ZOS 本地日程。</div>'
+      : '<div class="v13-state">当前范围的外部日程尚未核实。请查看上方来源状态。</div>';
   return `<div class="calendar-shell">
     ${viewModel.calendarUndoDelete ? `<div class="calendar-undo-banner"><span>已删除：${escapeHtml(viewModel.calendarUndoDelete.title || '未命名')}</span><button data-calendar-undo-delete>撤销</button></div>` : ''}
     <header class="calendar-commandbar">

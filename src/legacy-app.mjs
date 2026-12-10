@@ -1,10 +1,12 @@
-import { pageIdFromHash } from './app/router.mjs?v=2.12.1';
-import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.1';
-import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.1';
-import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
+import { pageIdFromHash } from './app/router.mjs?v=2.12.2';
+import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.2';
+import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.2';
+import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.2';
 
-// Sync runtime is intentionally bundled here so the public static deployment
-  // has no fragile module-path dependency. Source modules remain in /src for tests.
+import { businessRecordRows } from './business-data-client.mjs?v=2.12.2';
+import { dateKey } from './app/calendar-range.mjs?v=2.12.2';
+import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.2';
+
   function syncRequired(value, name) {
     if (!value) throw new Error(`${name} is required`);
     return value;
@@ -63,18 +65,6 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
     if (raw.startsWith('#')) return raw;
     try { return new URL(raw).hash; } catch (error) { return ''; }
   }
-  async function parseSupabaseResponse(response) {
-    if (!response.ok) throw new Error(`Supabase request failed (${response.status})`);
-    const body = await response.text(); return body ? JSON.parse(body) : [];
-  }
-  function createSupabaseTransport({ url, anonKey, getAccessToken = async () => anonKey, fetchImpl = fetch }) {
-    syncRequired(url, 'url'); syncRequired(anonKey, 'anonKey'); syncRequired(fetchImpl, 'fetchImpl');
-    async function authHeaders() { const accessToken = await getAccessToken(); syncRequired(accessToken, 'accessToken'); return { apikey: anonKey, Authorization: `Bearer ${accessToken}` }; }
-    return {
-      async pull(userId) { syncRequired(userId, 'userId'); const requestUrl = new URL(syncEndpoint(url, '/rest/v1/zos_records')); requestUrl.searchParams.set('user_id', `eq.${userId}`); requestUrl.searchParams.set('select', '*'); return parseSupabaseResponse(await fetchImpl(requestUrl.toString(), { headers: await authHeaders() })); },
-      async upsert(rows) { if (!Array.isArray(rows) || rows.length === 0) return []; const requestUrl = new URL(syncEndpoint(url, '/rest/v1/zos_records')); requestUrl.searchParams.set('on_conflict', 'user_id,entity_type,record_id'); return parseSupabaseResponse(await fetchImpl(requestUrl.toString(), { method: 'POST', headers: { ...(await authHeaders()), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=representation' }, body: JSON.stringify(rows) })); }
-    };
-  }
   async function fetchBusinessData({ url, anonKey, accessToken, source, fetchImpl = fetch }) {
     syncRequired(url, 'url'); syncRequired(anonKey, 'anonKey'); syncRequired(accessToken, 'accessToken');
     var endpoint = new URL(syncEndpoint(url, '/functions/v1/zos-business-data'));
@@ -127,7 +117,7 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
 (function() {
   'use strict';
 
-  const APP_VERSION = '2.12.1';
+  const APP_VERSION = '2.12.2';
   const PUBLIC_APP_URL = new URL('.', window.location.href).href;
   const APP_RELEASE_DATE = '2026-08-17';
 
@@ -1032,6 +1022,16 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
     return Object.assign({}, DEFAULT_SYNC_CONFIG, stored);
   }
   function syncSession() { return JSON.parse(loadVal(KEYS.SYNC_SESSION, '{}')); }
+  async function sessionForRemoteRead(session) {
+    if (window.ZOS_AUTH?.getAccessToken) {
+      return { ...session, accessToken: await window.ZOS_AUTH.getAccessToken() };
+    }
+    if (!session.refreshToken) return session;
+    var refreshed = await configuredAuth().refreshSession(session.refreshToken);
+    var next = { ...session, ...refreshed };
+    localStorage.setItem(KEYS.SYNC_SESSION, JSON.stringify(next));
+    return next;
+  }
   function syncStatus(message) {
     var el = document.getElementById('syncStatus');
     if (el) el.textContent = message;
@@ -1128,7 +1128,7 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
       setBusinessValue('wanjiaPaymentGmv', displayCurrency(wanjia.paymentGmv));
       if (wanjiaEmpty) wanjiaEmpty.style.display = 'none';
       if (wanjiaStatus) wanjiaStatus.textContent = '已读取缓存 · 更新于 ' + (cache.wanjia.fetchedAt || '未知时间') + ' · 只读';
-      renderRecordList('wanjiaRecordList', (cache.wanjia && cache.wanjia.records) || [], 'wanjia');
+      renderRecordList('wanjiaRecordList', businessRecordRows(cache.wanjia), 'wanjia');
     } else {
       setBusinessValue('wanjiaMerchantCount', '—');
       setBusinessValue('wanjiaActiveMerchantCount', '—');
@@ -1149,7 +1149,7 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
       setBusinessValue('huahuoReceivedAmount', displayCurrency(huahuo.receivedAmount));
       if (huahuoEmpty) huahuoEmpty.style.display = 'none';
       if (huahuoStatus) huahuoStatus.textContent = '已读取缓存 · 更新于 ' + (cache.huahuo.fetchedAt || '未知时间') + ' · 只读';
-      renderRecordList('huahuoRecordList', (cache.huahuo && cache.huahuo.records) || [], 'huahuo');
+      renderRecordList('huahuoRecordList', businessRecordRows(cache.huahuo), 'huahuo');
     } else {
       setBusinessValue('huahuoActiveProjects', '—');
       setBusinessValue('huahuoPendingDeliveries', '—');
@@ -1168,9 +1168,7 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
       try {
         var config = syncConfig(); var session = syncSession();
         if (!session.userId || !session.accessToken) { toast('请先完成 Supabase 邮箱登录'); return; }
-        if (session.refreshToken) {
-          try { var refreshed = await configuredAuth().refreshSession(session.refreshToken); session = Object.assign({}, session, refreshed); localStorage.setItem(KEYS.SYNC_SESSION, JSON.stringify(session)); } catch (e) {}
-        }
+        session = await sessionForRemoteRead(session);
         toast('正在读取企业大脑只读索引…');
         var brainPayload = await fetchBrainIndex();
         if (!brainPayload) {
@@ -1202,9 +1200,7 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
           else { toast('请先完成 Supabase 登录，或导入本地索引 JSON'); }
           return;
         }
-        if (session.refreshToken) {
-          try { var pr = await configuredAuth().refreshSession(session.refreshToken); session = Object.assign({}, session, pr); localStorage.setItem(KEYS.SYNC_SESSION, JSON.stringify(session)); } catch (e) {}
-        }
+        session = await sessionForRemoteRead(session);
         toast('正在读取项目只读索引…');
         var projPayload = null;
         try {
@@ -1242,21 +1238,17 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
     try {
       var config = syncConfig(); var session = syncSession();
       if (!session.userId || !session.accessToken) { toast('请先完成 Supabase 邮箱登录'); return; }
-      if (session.refreshToken) {
-        var refreshed = await configuredAuth().refreshSession(session.refreshToken);
-        session = { ...session, ...refreshed };
-        localStorage.setItem(KEYS.SYNC_SESSION, JSON.stringify(session));
-      }
+      session = await sessionForRemoteRead(session);
       toast('正在读取' + (labels[source] || '业务') + '汇总…');
       var data = await fetchBusinessData({ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken, source: source });
       var cache = businessDataCache();
       if (source === 'wanjia') {
-        cache.wanjia = { summary: data.wanjia?.summary || {}, records: data.wanjia?.records || [], fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
+        cache.wanjia = { summary: data.wanjia?.summary || {}, records: businessRecordRows(data.wanjia), fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
       } else if (source === 'huahuo') {
-        cache.huahuo = { summary: data.huahuo?.summary || {}, records: data.huahuo?.records || [], fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
+        cache.huahuo = { summary: data.huahuo?.summary || {}, records: businessRecordRows(data.huahuo), fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
       } else {
-        cache.wanjia = { summary: data.wanjia?.summary || {}, records: data.wanjia?.records || [], fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
-        cache.huahuo = { summary: data.huahuo?.summary || {}, records: data.huahuo?.records || [], fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
+        cache.wanjia = { summary: data.wanjia?.summary || {}, records: businessRecordRows(data.wanjia), fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
+        cache.huahuo = { summary: data.huahuo?.summary || {}, records: businessRecordRows(data.huahuo), fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
       }
       var businessCacheResult = saveBusinessDataCache(cache, source);
       commandCenterSetReadError(source);
@@ -1287,7 +1279,7 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
   }
 
   async function fetchBrainIndex() {
-    var config = syncConfig(); var session = syncSession();
+    var config = syncConfig(); var session = await sessionForRemoteRead(syncSession());
     syncRequired(config.url, 'url'); syncRequired(config.anonKey, 'anonKey'); syncRequired(session.accessToken, 'accessToken');
     var requestUrl = new URL(syncEndpoint(config.url, '/rest/v1/zos_business_cache'));
     requestUrl.searchParams.set('source', 'eq.brain');
@@ -1532,7 +1524,7 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
   }
 
   async function fetchProjectIndex() {
-    var config = syncConfig(); var session = syncSession();
+    var config = syncConfig(); var session = await sessionForRemoteRead(syncSession());
     syncRequired(config.url, 'url'); syncRequired(config.anonKey, 'anonKey'); syncRequired(session.accessToken, 'accessToken');
     var requestUrl = new URL(syncEndpoint(config.url, '/rest/v1/zos_business_cache'));
     requestUrl.searchParams.set('source', 'eq.projects');
@@ -1765,8 +1757,8 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
   // 绝不自动发送消息、绝不自动修改任何事实源 / 知识库。
   window.generateDailyReport = function () {
     var cache = businessDataCache();
-    var wanjia = (cache.wanjia && cache.wanjia.records) || [];
-    var huahuo = (cache.huahuo && cache.huahuo.records) || [];
+    var wanjia = businessRecordRows(cache.wanjia);
+    var huahuo = businessRecordRows(cache.huahuo);
     var idx = projectIndexState || loadProjectIndex();
     var projects = (idx && idx.projects) || [];
     var pendingTasks = (typeof tasks !== 'undefined' ? tasks : []).filter(function (t) { return t.status !== 'done' && t.status !== '已完成'; });
@@ -1861,7 +1853,11 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
         sub = [['合作类型', r.cooperationType], ['当前阶段', r.stage], ['负责人', r.owner], ['更新', shortDateInline(r.updatedAt)], ['风险', r.riskLevel], ['收入', r.revenueStatus]];
       } else if (kind === 'huahuo') {
         title = r.projectName || '花火项目';
-        sub = [['客户', r.clientName], ['类型', r.projectType], ['拍摄', shortDateInline(r.shootingDate)], ['阶段', r.stage], ['交付', r.deliveryStatus], ['回款', r.revenueStatus], ['利润', r.profitStatus]];
+        var shootingDate = r.shootingDate;
+        if (typeof shootingDate === 'string' && /^\d{13}$/.test(shootingDate)) shootingDate = Number(shootingDate);
+        var shootingDay = '未知';
+        if (shootingDate && Number.isFinite(new Date(shootingDate).getTime())) shootingDay = dateKey(shootingDate);
+        sub = [['项目编号', r.id], ['客户', r.clientName], ['类型', r.projectType], ['拍摄', shootingDay], ['阶段', r.stage], ['交付', r.deliveryStatus], ['回款', r.revenueStatus], ['利润', r.profitStatus]];
       }
       var subHtml = sub.map(function (kv) { return '<span class="meta-pill">' + escapeHtml(kv[0] + '：' + (kv[1] != null ? kv[1] : '—')) + '</span>'; }).join('');
       return '<div class="record-row"><div class="record-row-top"><div class="record-row-title">' + escapeHtml(title) + '</div>' + riskPill(r.riskLevel || '低') + '</div><div class="record-row-sub">' + subHtml + '</div></div>';
@@ -1914,8 +1910,8 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
   function renderRiskCenter() {
     var cache = businessDataCache();
     var asOf = new Date();
-    var wanjia = (cache.wanjia && cache.wanjia.records) || [];
-    var huahuo = (cache.huahuo && cache.huahuo.records) || [];
+    var wanjia = businessRecordRows(cache.wanjia);
+    var huahuo = businessRecordRows(cache.huahuo);
     var idx = projectIndexState || loadProjectIndex();
     var projects = (idx && idx.projects) || [];
     var all = [];
@@ -1978,8 +1974,8 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
     var pendingAI = (typeof inbox !== 'undefined' ? inbox : []).filter(function (i) { return !i.convertedTo && (i.kind === 'brief' || i.kind === 'report'); }).length;
     var cache = businessDataCache();
     var asOf = new Date();
-    var wRecords = (cache.wanjia && cache.wanjia.records) || [];
-    var hRecords = (cache.huahuo && cache.huahuo.records) || [];
+    var wRecords = businessRecordRows(cache.wanjia);
+    var hRecords = businessRecordRows(cache.huahuo);
     var wRisk = detectRisksInline(wRecords, 'wanjia', asOf).length;
     var hRisk = detectRisksInline(hRecords, 'huahuo', asOf).length;
     var totalRisk = projectRisk + wRisk + hRisk;
@@ -2061,12 +2057,8 @@ import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.1';
       var config = syncConfig(); var session = syncSession();
       if (!session.userId || !session.accessToken) { toast('请先完成邮箱登录'); return; }
       syncStatus('正在同步…');
-      if (session.refreshToken) {
-        var refreshed = await configuredAuth().refreshSession(session.refreshToken);
-        session = { ...session, ...refreshed };
-        localStorage.setItem(KEYS.SYNC_SESSION, JSON.stringify(session));
-      }
-      var transport = createSupabaseTransport({ ...config, getAccessToken: async function() { return session.accessToken; } });
+      session = await sessionForRemoteRead(session);
+      var transport = createSupabaseTransport({ ...config, getAccessToken: async function() { return window.ZOS_AUTH?.getAccessToken ? window.ZOS_AUTH.getAccessToken() : session.accessToken; } });
       var remoteRows = await transport.pull(session.userId);
       var local = { tasks: tasks.slice(), inbox: inbox.slice(), projects: projects.slice(), commands: commands.slice() };
       tombstones.forEach(function(record) { (local[record.entity] || (local[record.entity] = [])).push(record); });

@@ -1,4 +1,4 @@
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.1';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.2';
 
 const COMPANY_LABELS = { wanjia: '万嘉', huahuo: '花火', lingli: '玲丽', ceo: 'CEO' };
 const SOURCE_LABELS = {
@@ -17,6 +17,8 @@ function displayTime(value) {
 
 function statusText(value = {}) {
   if (value.state === 'synced') return `已同步 ${Number(value.count) || 0} 条`;
+  if (value.state === 'partial') return `部分更新 ${Number(value.count) || 0} 条`;
+  if (value.safeCode === 'pending_configuration') return '待配置';
   if (value.state === 'failed') return `更新失败 · ${value.safeCode || '待重试'}`;
   return '使用缓存';
 }
@@ -28,7 +30,7 @@ function briefing(items = [], fetchedAt, sources = {}) {
   return `<section class="intelligence-daily-brief">
     <div><span class="v13-eyebrow">DAILY INTELLIGENCE</span><h2>每日行业情报</h2><p>只展示最近 72 小时的真实候选；先看事实，再决定是否转行动。</p></div>
     <div class="intelligence-coverage">${coverage.map((item) => `<span><strong>${escapeHtml(item.label)} ${item.count}</strong><small>条相关</small></span>`).join('')}</div>
-    <div class="intelligence-source-health">${Object.entries(SOURCE_LABELS).map(([key, label]) => `<span><strong>${escapeHtml(label)}</strong><small>${escapeHtml(statusText(sources[key]))}</small></span>`).join('')}<span><strong>本次读取</strong><small>更新于 ${escapeHtml(displayTime(fetchedAt))}</small></span></div>
+    <div class="intelligence-source-health">${Object.entries(SOURCE_LABELS).map(([key, label]) => `<span><strong>${escapeHtml(label)}</strong><small>${escapeHtml(statusText(sources[key]))}</small></span>`).join('')}<span><strong>本次读取</strong><small>读取于 ${escapeHtml(displayTime(fetchedAt))}</small></span></div>
   </section>`;
 }
 

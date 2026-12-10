@@ -139,3 +139,28 @@ test('Wanjia schema discovery uses owner diagnostics without exposing auth mater
   assert.ok(calls.every((call) => call.headers.Authorization === 'Bearer token'));
   assert.equal(JSON.stringify(result).includes('token'), false);
 });
+
+test('Huahuo project details render a nested ERP record and its Shanghai date', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { runInNewContext } = await import('node:vm');
+  const { businessRecordRows } = await import('../src/business-data-client.mjs');
+  const { dateKey } = await import('../src/app/calendar-range.mjs');
+  const source = await readFile(new URL('../src/legacy-app.mjs', import.meta.url), 'utf8');
+  const render = source.slice(source.indexOf('  function renderRecordList('), source.indexOf('  var riskSortMode'));
+  const payload = { records: { records: [{
+    id: 'HH-PROJ-LEG-0036', stage: '执行中', shootingDate: '1788537600000',
+  }] } };
+  const cached = { records: businessRecordRows(payload) };
+  assert.equal(cached.records.length, 1);
+  assert.match(source, /records: businessRecordRows\(data\.huahuo\)/);
+  assert.match(source, /renderRecordList\('huahuoRecordList', businessRecordRows\(cache\.huahuo\), 'huahuo'\)/);
+  const node = {};
+  runInNewContext(render + "\nrenderRecordList('huahuoRecordList', businessRecordRows(cached), 'huahuo')", {
+    document: { getElementById: () => node }, cached, businessRecordRows, dateKey,
+    escapeHtml: String, riskPill: () => '',
+  });
+  assert.match(node.innerHTML, /项目编号：HH-PROJ-LEG-0036/);
+  assert.match(node.innerHTML, /阶段：执行中/);
+  assert.match(node.innerHTML, /拍摄：2026-09-05/);
+  assert.doesNotMatch(node.innerHTML, /暂无明细记录/);
+});

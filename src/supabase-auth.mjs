@@ -10,7 +10,7 @@ function endpoint(baseUrl, path) {
 async function requestJson(fetchImpl, url, options) {
   const response = await fetchImpl(url, options);
   const body = await response.text();
-  if (!response.ok) throw new Error(`Supabase Auth request failed (${response.status})`);
+  if (!response.ok) throw Object.assign(new Error(`Supabase Auth request failed (${response.status})`), { status: response.status });
   return body ? JSON.parse(body) : {};
 }
 

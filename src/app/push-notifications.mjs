@@ -5,12 +5,12 @@ function applicationServerKey(value, environment = globalThis) {
   return Uint8Array.from(raw, (character) => character.charCodeAt(0));
 }
 
-export function createPushClient({ url, anonKey, accessToken, fetchImpl = globalThis.fetch } = {}) {
+export function createPushClient({ url, anonKey, accessToken, getAccessToken = async () => accessToken, fetchImpl = globalThis.fetch } = {}) {
   const endpoint = new URL('/functions/v1/zos-reminder-dispatch', `${String(url || '').replace(/\/$/, '')}/`);
   const request = async (body) => {
     const response = await fetchImpl(endpoint, {
       method: 'POST',
-      headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      headers: { apikey: anonKey, Authorization: `Bearer ${await getAccessToken()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
     if (!response.ok) throw new Error(`push_subscription_failed_${response.status}`);

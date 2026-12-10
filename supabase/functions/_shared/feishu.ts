@@ -39,7 +39,7 @@ type FeishuDiagnostic = {
 type FeishuPayload = {
   code?: number;
   tenant_access_token?: unknown;
-  data?: { items?: unknown; record?: unknown };
+  data?: { items?: unknown; record?: unknown; has_more?: unknown; page_token?: unknown };
 };
 
 export class FeishuRequestError extends Error {
@@ -127,12 +127,31 @@ export async function getTenantAccessToken() {
   return payload.tenant_access_token;
 }
 
+async function listPages(url: string, init: RequestInit, stage: FeishuFailureStage) {
+  const requestUrl = new URL(url);
+  const seenTokens = new Set<string>();
+  const items: unknown[] = [];
+  while (true) {
+    const response = await feishuFetch(requestUrl.href, init);
+    const payload = await payloadOf(response);
+    const data = payload?.data;
+    if (!response.ok || payload?.code !== 0 || !Array.isArray(data?.items)) {
+      throw responseError(response, payload, stage);
+    }
+    items.push(...data.items);
+    if (data.has_more !== true) return items;
+    const token = data.page_token;
+    if (typeof token !== 'string' || !token.trim() || seenTokens.has(token)) {
+      throw new FeishuRequestError('feishu_read_failed', [], { stage });
+    }
+    seenTokens.add(token);
+    requestUrl.searchParams.set('page_token', token);
+  }
+}
+
 export async function listFieldNames(token: string, target: FeishuTarget) {
   const url = `https://open.feishu.cn/open-apis/bitable/v1/apps/${target.appToken}/tables/${target.tableId}/fields?page_size=100`;
-  const response = await feishuFetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  const payload = await payloadOf(response);
-  const items = payload?.data?.items;
-  if (!response.ok || payload?.code !== 0 || !Array.isArray(items)) throw responseError(response, payload, 'list_fields');
+  const items = await listPages(url, { headers: { Authorization: `Bearer ${token}` } }, 'list_fields');
   return items
     .map((item) => item && typeof item === 'object' ? (item as { field_name?: unknown }).field_name : null)
     .filter((name): name is string => typeof name === 'string');
@@ -140,12 +159,7 @@ export async function listFieldNames(token: string, target: FeishuTarget) {
 
 export async function listTables(token: string, appToken: string) {
   const url = `https://open.feishu.cn/open-apis/bitable/v1/apps/${appToken}/tables?page_size=100`;
-  const response = await feishuFetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  const payload = await payloadOf(response);
-  const items = payload?.data?.items;
-  if (!response.ok || payload?.code !== 0 || !Array.isArray(items)) {
-    throw responseError(response, payload, 'list_tables');
-  }
+  const items = await listPages(url, { headers: { Authorization: `Bearer ${token}` } }, 'list_tables');
   return items.map((item) => {
     const table = item && typeof item === 'object' ? item as { table_id?: unknown; name?: unknown } : {};
     return {
@@ -169,21 +183,20 @@ export function resolveTableByNames(appToken: string, tables: FeishuTable[], exp
   return { appToken, tableId: table.tableId };
 }
 
+async function searchRecords(token: string, target: FeishuTarget, fieldNames: string[]) {
+  const url = `https://open.feishu.cn/open-apis/bitable/v1/apps/${target.appToken}/tables/${target.tableId}/records/search?page_size=500`;
+  return await listPages(url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({ field_names: fieldNames }),
+  }, 'search_records') as FeishuRecord[];
+}
+
 export async function listRecords(token: string, target: FeishuTarget, requestedFields: string[]) {
   const available = await listFieldNames(token, target);
   const fieldNames = requestedFields.filter((name) => available.includes(name));
   if (!fieldNames.length) throw new FeishuRequestError('feishu_field_mismatch', requestedFields, { stage: 'match_fields' });
-  const url = `https://open.feishu.cn/open-apis/bitable/v1/apps/${target.appToken}/tables/${target.tableId}/records/search?page_size=500`;
-  const response = await feishuFetch(url, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({ field_names: fieldNames }),
-  });
-  const payload = await payloadOf(response);
-  if (!response.ok || payload?.code !== 0 || !Array.isArray(payload?.data?.items)) {
-    throw responseError(response, payload, 'search_records');
-  }
-  return payload.data.items as FeishuRecord[];
+  return searchRecords(token, target, fieldNames);
 }
 
 export async function listRecordsFlexible(token: string, target: FeishuTarget, requestedFields: string[]) {
@@ -191,17 +204,7 @@ export async function listRecordsFlexible(token: string, target: FeishuTarget, r
   const matched = requestedFields.filter((name) => available.includes(name));
   const fieldNames = matched.length ? matched : available.slice(0, 1);
   if (!fieldNames.length) throw new FeishuRequestError('feishu_field_mismatch', requestedFields, { stage: 'match_fields' });
-  const url = `https://open.feishu.cn/open-apis/bitable/v1/apps/${target.appToken}/tables/${target.tableId}/records/search?page_size=500`;
-  const response = await feishuFetch(url, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({ field_names: fieldNames }),
-  });
-  const payload = await payloadOf(response);
-  if (!response.ok || payload?.code !== 0 || !Array.isArray(payload?.data?.items)) {
-    throw responseError(response, payload, 'search_records');
-  }
-  return payload.data.items as FeishuRecord[];
+  return searchRecords(token, target, fieldNames);
 }
 
 export async function readRecord(token: string, target: FeishuTarget, recordId: string) {

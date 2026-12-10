@@ -20,3 +20,17 @@ test('company cockpit renders three evidence tiers and preserves specialist entr
   assert.match(root.innerHTML, /进入商家 360/);
   assert.match(root.innerHTML, /更新于/);
 });
+
+test('Lingli cash-in distinguishes missing facts from a verified zero', async () => {
+  const { render } = await import('../src/app/views/lingli-view.mjs');
+  const container = { innerHTML: '' };
+  const show = value => render(container, {
+    companyOperating: { lingli: { finance: { cashIn: { value } } } },
+  });
+  for (const missing of [undefined, null, '', '   ', false]) {
+    show(missing);
+    assert.match(container.innerHTML, /本月实收<\/span><strong>—<\/strong>/);
+  }
+  show(0);
+  assert.match(container.innerHTML, /本月实收<\/span><strong>¥0\.00<\/strong>/);
+});

@@ -34,3 +34,19 @@ test('collects every deterministic history page instead of silently stopping at 
   assert.equal(result.rows.length, 2_105);
   assert.deepEqual(requested, [[0, 999], [1000, 1999], [2000, 2999]]);
 });
+
+test('keeps missing historical amounts unknown while preserving a recorded zero', () => {
+  const result = buildHistoryPayload(batches, [{
+    business_date: '2026-08-08',
+    merchant_id: 'merchant-1',
+    source_kind: 'period_snapshot',
+    payment_gmv: null,
+    redeemed_gmv: '0',
+    refund_gmv: ' ',
+    video_payment_gmv: false,
+  }]);
+  assert.equal(result.rows[0].paymentGmv, null);
+  assert.equal(result.rows[0].redeemedGmv, 0);
+  assert.equal(result.rows[0].refundGmv, null);
+  assert.equal(result.rows[0].videoPaymentGmv, null);
+});

@@ -92,3 +92,22 @@ test('accepts a read-only adapter record envelope without changing historical se
   assert.equal(model.rows.length, 1);
   assert.equal(model.rangeSummary.paymentGmv, 88);
 });
+
+test('filtered period changes use the selected merchants and their earlier baselines', () => {
+  const snapshots = [
+    { businessDate: '2026-08-05', merchantId: 'a', industry: 'old-label', paymentGmv: 100 },
+    { businessDate: '2026-08-07', merchantId: 'a', industry: '餐饮', paymentGmv: 130 },
+    { businessDate: '2026-08-05', merchantId: 'b', industry: '其他', paymentGmv: 100 },
+    { businessDate: '2026-08-07', merchantId: 'b', industry: '其他', paymentGmv: 200 },
+  ].map((row) => ({ ...row, sourceKind: 'period_snapshot' }));
+  const history = { availability: { state: 'validated' }, rows: snapshots };
+  const options = { today: '2026-08-07', range: { preset: 'today' } };
+  assert.equal(buildWanjiaHistoryModel(history, { ...options, filters: { industry: '餐饮' } }).rangeSummary.paymentGmv, 30);
+  assert.equal(buildWanjiaHistoryModel(history, { ...options, filters: { industry: '所有记录均不匹配' } }).rangeSummary.paymentGmv, null);
+});
+
+test('history connection errors are shown separately from dates with no records', () => {
+  const model = buildWanjiaHistoryModel({ rows: [], availability: { state: 'failed', label: '历史记录读取失败' } });
+  assert.equal(model.message, '历史记录读取失败');
+  assert.equal(model.rangeSummary.paymentGmv, null);
+});

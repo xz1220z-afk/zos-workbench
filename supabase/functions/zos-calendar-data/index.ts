@@ -1,4 +1,4 @@
-import { AuthError, requireUser } from '../_shared/auth.ts';
+import { AuthError, requireOwnerUser } from '../_shared/auth.ts';
 import { getTenantAccessToken } from '../_shared/feishu.ts';
 import {
   calendarIdsFromList,
@@ -45,6 +45,24 @@ function rangeMetadata(range: CalendarRange) {
   return { start: range.start.toISOString(), end: range.end.toISOString() };
 }
 
+async function collectFeishuPages(load: (pageToken: string) => Promise<Record<string, unknown>>, stage: string) {
+  const pages = [];
+  const seen = new Set<string>();
+  let pageToken = '';
+  for (let page = 0; page < 5; page += 1) {
+    const data = await load(pageToken);
+    pages.push(data);
+    if (data.has_more !== true) return pages;
+    const next = nextCalendarPageToken(data, pageToken);
+    if (!next || seen.has(next)) {
+      throw Object.assign(new Error('feishu_calendar_failed'), { stage });
+    }
+    seen.add(next);
+    pageToken = next;
+  }
+  throw Object.assign(new Error('feishu_calendar_failed'), { stage });
+}
+
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: HEADERS });
 }
@@ -86,12 +104,12 @@ async function readFeishuCalendar(email: string, range: CalendarRange) {
     userId = userIdForEmail(userData, email);
   }
   if (!userId) {
-    const listed = await feishuJson(
-      'https://open.feishu.cn/open-apis/calendar/v4/calendars?page_size=500',
-      token,
-      'list_app_calendars',
-    );
-    calendarIds = calendarIdsFromList(listed);
+    const listed = await collectFeishuPages((pageToken) => {
+      const query = new URLSearchParams({ page_size: '500' });
+      if (pageToken) query.set('page_token', pageToken);
+      return feishuJson(`https://open.feishu.cn/open-apis/calendar/v4/calendars?${query}`, token, 'list_app_calendars');
+    }, 'list_app_calendars');
+    calendarIds = [...new Set(listed.flatMap(calendarIdsFromList))];
   }
   if (!userId && !calendarIds.length) {
     const ownerName = Deno.env.get('FEISHU_OWNER_NAME') || '';
@@ -99,12 +117,12 @@ async function readFeishuCalendar(email: string, range: CalendarRange) {
       const query = new URLSearchParams({
         department_id: '0', department_id_type: 'department_id', user_id_type: 'open_id', page_size: '100',
       });
-      const directory = await feishuJson(
-        `https://open.feishu.cn/open-apis/contact/v3/users/find_by_department?${query}`,
-        token,
-        'resolve_owner_directory',
-      );
-      userId = userIdForName(directory, ownerName);
+      const directories = await collectFeishuPages((pageToken) => {
+        if (pageToken) query.set('page_token', pageToken);
+        return feishuJson(`https://open.feishu.cn/open-apis/contact/v3/users/find_by_department?${query}`, token, 'resolve_owner_directory');
+      }, 'resolve_owner_directory');
+      const matches = [...new Set(directories.map((directory) => userIdForName(directory, ownerName)).filter(Boolean))];
+      userId = matches.length === 1 ? matches[0] : null;
     }
   }
   if (userId) {
@@ -124,30 +142,30 @@ async function readFeishuCalendar(email: string, range: CalendarRange) {
   };
 
   const items: unknown[] = [];
-  for (const calendarId of calendarIds.slice(0, 10)) {
-    let pageToken = '';
-    for (let page = 0; page < 5; page += 1) {
-      const query = new URLSearchParams({
-        start_time: String(range.startTime), end_time: String(range.endTime), page_size: '500', user_id_type: 'open_id',
-      });
-      if (pageToken) query.set('page_token', pageToken);
-      const data = await feishuJson(
-        `https://open.feishu.cn/open-apis/calendar/v4/calendars/${encodeURIComponent(calendarId)}/events?${query}`,
-        token,
-        'read_events',
-      );
-      if (Array.isArray(data.items)) items.push(...data.items);
-      const nextToken = nextCalendarPageToken(data, pageToken);
-      if (!nextToken) break;
-      pageToken = nextToken;
+  if (calendarIds.length > 10) throw Object.assign(new Error('feishu_calendar_failed'), { stage: 'calendar_count_limit' });
+  for (const calendarId of calendarIds) {
+    // The Feishu bounded-time endpoint does not accept page_token.
+    const query = new URLSearchParams({
+      start_time: String(range.startTime), end_time: String(range.endTime), page_size: '1000', user_id_type: 'open_id',
+    });
+    const data = await feishuJson(
+      `https://open.feishu.cn/open-apis/calendar/v4/calendars/${encodeURIComponent(calendarId)}/events?${query}`,
+      token,
+      'read_events',
+    );
+    if (!Array.isArray(data.items)) throw Object.assign(new Error('feishu_calendar_failed'), { stage: 'event_contract' });
+    if (data.has_more === true || data.items.length >= 1000) {
+      throw Object.assign(new Error('feishu_calendar_failed'), { stage: 'event_count_limit' });
     }
+    items.push(...data.items);
   }
   const normalized = normalizeFeishuCalendarEvents(items).filter((item) => {
     const itemStart = new Date(item.startAt).getTime();
     const rawEnd = new Date(item.endAt || item.startAt).getTime();
     const itemEnd = Math.max(rawEnd, itemStart + 1);
     return itemEnd > range.start.getTime() && itemStart < range.end.getTime();
-  }).slice(0, 500);
+  });
+  if (normalized.length > 500) throw Object.assign(new Error('feishu_calendar_failed'), { stage: 'event_count_limit' });
   return {
     state: 'synced', source: 'feishu', items: normalized,
     fetchedAt: new Date().toISOString(), range: rangeMetadata(range),
@@ -157,8 +175,8 @@ async function readFeishuCalendar(email: string, range: CalendarRange) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: HEADERS });
   if (req.method !== 'GET') return response({ error: 'method_not_allowed' }, 405);
-  let user: Awaited<ReturnType<typeof requireUser>>['user'];
-  try { ({ user } = await requireUser(req)); } catch (error) {
+  let user: Awaited<ReturnType<typeof requireOwnerUser>>['user'];
+  try { ({ user } = await requireOwnerUser(req)); } catch (error) {
     if (error instanceof AuthError) return response({ error: error.code }, error.status);
     return response({ error: 'authentication_invalid' }, 401);
   }
@@ -192,12 +210,17 @@ Deno.serve(async (req) => {
     if (!upstream.ok) return response({ error: 'calendar_read_failed' }, 502);
     const body = await upstream.text();
     if (body.length > 1_000_000) return response({ error: 'calendar_too_large' }, 413);
+    const lines = body.trim().split(/\r?\n/);
+    if (lines[0]?.toUpperCase() !== 'BEGIN:VCALENDAR' || lines.at(-1)?.toUpperCase() !== 'END:VCALENDAR') {
+      return response({ error: 'calendar_read_failed' }, 502);
+    }
     const items = parseIcsCalendar(body).filter((item) => {
       const itemStart = new Date(item.startAt).getTime();
       const rawEnd = new Date(item.endAt || item.startAt).getTime();
       const itemEnd = Math.max(rawEnd, itemStart + 1);
       return itemEnd > range.start.getTime() && itemStart < range.end.getTime();
-    }).slice(0, 500);
+    });
+    if (items.length > 500) return response({ error: 'calendar_too_large' }, 413);
     return response({
       state: 'synced', source: 'ics', items,
       fetchedAt: new Date().toISOString(), range: rangeMetadata(range),

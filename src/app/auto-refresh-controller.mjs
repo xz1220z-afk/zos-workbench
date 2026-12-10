@@ -28,6 +28,7 @@ export function createAutoRefreshController({
   random = Math.random,
   now = () => Date.now(),
   isOnline = () => globalThis.navigator?.onLine !== false,
+  checkConnection,
   onStatus = () => {},
 } = {}) {
   if (typeof refreshAll !== 'function') throw new Error('refreshAll is required');
@@ -36,6 +37,7 @@ export function createAutoRefreshController({
   let timer = null;
   let active = null;
   let lastSuccessMs = 0;
+  let generation = 0;
   let status = {
     phase: 'idle', reason: null, lastAttemptAt: null, lastSuccessAt: null,
     succeeded: [], failed: [],
@@ -56,8 +58,7 @@ export function createAutoRefreshController({
     if (timer) clock.clearTimeout(timer);
     timer = clock.setTimeout(async () => {
       timer = null;
-      if (!isOnline()) publish({ phase: 'offline', reason: 'interval' });
-      else if (visibility?.visibilityState !== 'hidden') {
+      if (visibility?.visibilityState !== 'hidden') {
         try { await refresh('interval'); } catch { /* status already contains the safe failure */ }
       }
       scheduleNext();
@@ -66,17 +67,22 @@ export function createAutoRefreshController({
 
   function refresh(reason = 'manual') {
     if (active) return active;
-    if (!isOnline()) {
-      publish({ phase: 'offline', reason });
-      return Promise.resolve(clone(status));
-    }
-    const attemptedMs = now();
-    publish({ phase: 'refreshing', reason, lastAttemptAt: new Date(attemptedMs).toISOString() });
-    let operation;
-    try { operation = refreshAll(reason); }
-    catch { operation = Promise.reject(new Error('refresh_failed')); }
-    active = Promise.resolve(operation)
-      .then((raw) => {
+    const requestedGeneration = generation;
+    active = Promise.resolve()
+      .then(async () => {
+        const reachable = checkConnection ? await checkConnection() : isOnline();
+        if (requestedGeneration !== generation) return clone(status);
+        if (!reachable) {
+          publish({ phase: 'offline', reason, succeeded: [], failed: [] });
+          return clone(status);
+        }
+        publish({ phase: 'refreshing', reason, lastAttemptAt: new Date(now()).toISOString() });
+        const raw = await refreshAll(reason);
+        if (requestedGeneration !== generation) return clone(status);
+        if (!isOnline() && !checkConnection) {
+          publish({ phase: 'offline', reason });
+          return clone(status);
+        }
         const result = normalizedResult(raw);
         if (result.succeeded.length && !result.failed.length) {
           lastSuccessMs = now();
@@ -92,7 +98,7 @@ export function createAutoRefreshController({
       })
       .catch(() => {
         publish({
-          phase: 'partial', reason, succeeded: [],
+          phase: isOnline() ? 'partial' : 'offline', reason, succeeded: [],
           failed: [{ source: 'all', safeCode: 'refresh_failed' }],
         });
         throw new Error('refresh_failed');
@@ -101,9 +107,16 @@ export function createAutoRefreshController({
     return active;
   }
 
+  const offlineHandler = () => {
+    if (checkConnection && visibility?.visibilityState !== 'hidden') {
+      refresh('offline-signal').catch(() => {});
+    } else if (!checkConnection) {
+      publish({ phase: 'offline', reason: 'offline' });
+    }
+  };
   const onlineHandler = () => { refresh('online').catch(() => {}); };
   const visibilityHandler = () => {
-    if (visibility?.visibilityState !== 'visible' || !isOnline()) return;
+    if (visibility?.visibilityState !== 'visible') return;
     if (!lastSuccessMs || now() - lastSuccessMs >= foregroundStaleMs) {
       refresh('visibility').catch(() => {});
     }
@@ -113,6 +126,7 @@ export function createAutoRefreshController({
     if (started) return;
     started = true;
     eventTarget?.addEventListener?.('online', onlineHandler);
+    eventTarget?.addEventListener?.('offline', offlineHandler);
     visibility?.addEventListener?.('visibilitychange', visibilityHandler);
     scheduleNext();
   }
@@ -120,7 +134,9 @@ export function createAutoRefreshController({
   function stop() {
     if (!started) return;
     started = false;
+    generation += 1;
     eventTarget?.removeEventListener?.('online', onlineHandler);
+    eventTarget?.removeEventListener?.('offline', offlineHandler);
     visibility?.removeEventListener?.('visibilitychange', visibilityHandler);
     if (timer) clock.clearTimeout(timer);
     timer = null;

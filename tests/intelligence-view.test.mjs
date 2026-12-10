@@ -60,7 +60,7 @@ test('daily briefing makes company coverage and source freshness visible', () =>
   assert.match(container.innerHTML, /飞书候选池/);
   assert.match(container.innerHTML, /AI HOT/);
   assert.match(container.innerHTML, /已同步 4 条/);
-  assert.match(container.innerHTML, /更新于/);
+  assert.match(container.innerHTML, /读取于/);
 });
 
 test('intelligence workbench renders combined filters, sort, result count and ignore action', () => {
