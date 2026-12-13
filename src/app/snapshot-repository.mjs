@@ -102,7 +102,7 @@ export function createSnapshotRepository(config = {}) {
       const value = {
         id: input.id || createId(),
         kind: input.kind || 'manual',
-        appVersion: input.appVersion || '2.12.4',
+        appVersion: input.appVersion || '2.12.5',
         createdAt: input.createdAt || now(),
         backup: clone(input.backup),
       };

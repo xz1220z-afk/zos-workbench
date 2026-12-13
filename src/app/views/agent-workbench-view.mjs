@@ -1,6 +1,6 @@
-import { renderJarvisRemote } from '../jarvis-remote-view.mjs?v=2.12.4';
-import { AGENT_OS_CATEGORIES } from '../agent-os-center.mjs?v=2.12.4';
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.4';
+import { renderJarvisRemote } from '../jarvis-remote-view.mjs?v=2.12.5';
+import { AGENT_OS_CATEGORIES } from '../agent-os-center.mjs?v=2.12.5';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.5';
 
 const FILTERS = Object.freeze([
   ['all', '全部可见'], ['shared', '总控与共享中台'], ['wanjia', '万嘉网络'],
@@ -137,23 +137,32 @@ export function render(container, viewModel = {}) {
   const hasIndex = Boolean(viewModel.agentOsIndex);
   const agents = viewModel.agentOsAgents || [];
   const directory = viewModel.mobileAgentDirectory || [];
+  const remotePanel = renderJarvisRemote(viewModel.jarvisRemote);
+  const remoteOnly = Boolean(remotePanel) && !hasIndex;
   const live = viewModel.jarvisLive;
-  const syncControl = live ? `<div class="agent-live"><small role="status">${escapeHtml(live.message)}</small>
-    ${live.state === 'watching' ? '' : '<button class="v13-action v13-action-primary" data-jarvis-live="connect">连接 Mini 实时同步</button>'}
-    ${live.state === 'idle' ? '' : '<button class="v13-action" data-jarvis-live="disconnect">断开同步</button>'}</div>` : '';
-  const sourceMessage = viewModel.agentOsImportMessage || '工作台只保存身份卡路径、哈希、更新时间与关联关系，不复制 Vault 正文。';
+  const localHint = remotePanel && live?.state === 'idle' ? '' : live?.message;
+  const localLabel = remotePanel ? '连接本机索引文件夹' : '连接 Mini 实时同步';
+  const syncControl = live ? `<div class="agent-live"><small role="status">${escapeHtml(localHint)}</small>
+    ${live.state === 'watching' ? '' : `<button class="v13-action v13-action-primary" data-jarvis-live="connect">${localLabel}</button>`}
+    ${live.state === 'idle' ? '' : `<button class="v13-action" data-jarvis-live="disconnect">${remotePanel ? '断开本机文件夹' : '断开同步'}</button>`}</div>` : '';
+  const sourceMessage = remoteOnly && viewModel.agentOsImportState === 'manual_required'
+    ? '任务摘要由 Mini 提供，无需导入。' : viewModel.agentOsImportMessage || '工作台只保存身份卡路径、哈希、更新时间与关联关系，不复制 Vault 正文。';
+  const importControl = '<button class="v13-action" data-agent-index-import>导入最新只读索引</button>';
+  const localTools = remoteOnly
+    ? `<p>任务进度以 Mini 为准，无需导入。</p><details><summary>本机 Agent 目录（可选）</summary>${syncControl}${importControl}</details>`
+    : syncControl + importControl;
   const knowledge = viewModel.knowledgeContext || { state: 'unknown', count: 0 };
   const knowledgeLabel = knowledge.state === 'ready' ? `已授权 ${Number(knowledge.count) || 0} 条知识摘要` : knowledge.state === 'uploading' ? '知识摘要导入中…' : '未导入知识摘要';
-  container.innerHTML = `<section class="agent-hero"><div><span class="growth-kicker">AGENT OS · CONTROLLED INVOCATION</span><h2>Agent OS 管理与调用中心</h2><p>沿用现有 Agent 工作台和任务入口，动态读取 Agent 身份卡。默认只做扫描、索引、展示、分析与草稿；所有写入和外部动作继续等待确认。</p></div><div class="agent-boundary"><span>默认能力</span><strong>只读分析与草稿</strong><small>不修改 Vault · 不写飞书 · 不自动外发</small>${syncControl}<button class="v13-action" data-agent-index-import>导入最新只读索引</button><button class="v13-action" data-knowledge-context-import ${knowledge.state === 'uploading' ? 'disabled' : ''}>${escapeHtml(knowledgeLabel)}</button></div></section>
-  ${renderJarvisRemote(viewModel.jarvisRemote)}
+  container.innerHTML = `<section class="agent-hero"><div><span class="growth-kicker">AGENT OS · CONTROLLED INVOCATION</span><h2>Agent OS 管理与调用中心</h2><p>沿用现有 Agent 工作台和任务入口，动态读取 Agent 身份卡。默认只做扫描、索引、展示、分析与草稿；所有写入和外部动作继续等待确认。</p></div><div class="agent-boundary"><span>默认能力</span><strong>只读分析与草稿</strong><small>不修改 Vault · 不写飞书 · 不自动外发</small>${localTools}<button class="v13-action" data-knowledge-context-import ${knowledge.state === 'uploading' ? 'disabled' : ''}>${escapeHtml(knowledgeLabel)}</button></div></section>
+  ${remotePanel}
   ${officePanel(viewModel)}
   ${capabilityPanel(viewModel.capabilityRegistry || [])}
-  ${patrolPanel(viewModel)}
-  <div class="agent-os-source" data-state="${escapeHtml(viewModel.agentOsImportState || 'idle')}"><span>${escapeHtml(sourceMessage)}</span><small>${hasIndex ? `仅本机保存 · 索引生成：${escapeHtml(String(viewModel.agentOsIndex.generatedAt || '').replace('T', ' ').slice(0, 16))}` : '正式网页受浏览器权限限制，请手动导入本机索引；不会上传云端。'}</small></div>
+  ${remoteOnly ? '' : patrolPanel(viewModel)}
+  <div class="agent-os-source" data-state="${escapeHtml(viewModel.agentOsImportState || 'idle')}"><span>${escapeHtml(sourceMessage)}</span><small>${hasIndex ? `仅本机保存 · 索引生成：${escapeHtml(String(viewModel.agentOsIndex.generatedAt || '').replace('T', ' ').slice(0, 16))}` : remoteOnly ? '本机目录仅用于查看 Agent 身份卡，不影响任务同步。' : '本机身份卡目录可选，查看 Mini 任务无需导入。'}</small></div>
   <nav class="agent-os-filters" aria-label="Agent 分类">${FILTERS.map(([value, label]) => `<button class="v13-action ${viewModel.agentOsFilter === value ? 'active' : ''}" data-agent-os-filter="${value}">${label}</button>`).join('')}</nav>
   <div class="agent-summary agent-os-summary"><span><b>${Number(viewModel.agentOsOverview?.summary?.total) || 0}</b>动态发现</span><span><b>${Number(summary.total) || 0}</b>历史执行记录</span><span><b>${Number(summary.awaitingApproval) || 0}</b>待审核</span><span><b>${Number(summary.completed) || 0}</b>已完成</span></div>
   ${hasIndex ? mobileAgentDirectory(directory) : ''}
-  <div class="agent-catalog">${hasIndex ? (agents.map(agentCard).join('') || renderState('empty', '该分类暂无 Agent')) : `<div class="agent-os-empty">${renderState('empty', 'Agent OS 索引')}<p>请导入扫描器生成的 JSON 索引；原有执行记录不会丢失。</p><button class="v13-action v13-action-primary" data-agent-index-import>选择索引文件</button></div>`}</div>
+  <div class="agent-catalog">${hasIndex ? (agents.map(agentCard).join('') || renderState('empty', '该分类暂无 Agent')) : remoteOnly ? '' : `<div class="agent-os-empty">${renderState('empty', 'Agent OS 索引')}<p>如需查看本机 Agent 身份卡，可选择只读索引文件。</p><button class="v13-action v13-action-primary" data-agent-index-import>选择索引文件</button></div>`}</div>
   ${ledgerPanel(viewModel.executionLedger || [])}
   <article class="agent-runs"><header><div><span class="growth-kicker">RUN HISTORY</span><h3>执行记录与审批链</h3></div><small>保留原功能；输入引用与结果摘要均可回查</small></header>${runRows(viewModel.agentRuns || [])}</article>
   ${detailsDrawer(viewModel.agentOsDetails, viewModel.relationReminderDrafts, viewModel.agentAnalysis, viewModel.agentTaskArchives, viewModel.agentContextCandidates)}`;

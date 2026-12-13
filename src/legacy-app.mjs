@@ -1,11 +1,11 @@
-import { pageIdFromHash } from './app/router.mjs?v=2.12.4';
-import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.4';
-import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.4';
-import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.4';
+import { pageIdFromHash } from './app/router.mjs?v=2.12.5';
+import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.5';
+import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.5';
+import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.5';
 
-import { businessRecordRows } from './business-data-client.mjs?v=2.12.4';
-import { dateKey } from './app/calendar-range.mjs?v=2.12.4';
-import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.4';
+import { businessRecordRows } from './business-data-client.mjs?v=2.12.5';
+import { dateKey } from './app/calendar-range.mjs?v=2.12.5';
+import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.5';
 
   function syncRequired(value, name) {
     if (!value) throw new Error(`${name} is required`);
@@ -117,7 +117,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.4';
 (function() {
   'use strict';
 
-  const APP_VERSION = '2.12.4';
+  const APP_VERSION = '2.12.5';
   const PUBLIC_APP_URL = new URL('.', window.location.href).href;
   const APP_RELEASE_DATE = '2026-08-17';
 

@@ -153,3 +153,31 @@ test('private Agent task drawer clearly marks local-only storage', () => {
   assert.match(node.innerHTML, /只保存在本机/);
   assert.match(node.innerHTML, /不参与云同步/);
 });
+
+test('signed-in Mini progress without a local folder does not ask a phone or a second computer to import', () => {
+  for (const jarvisLive of [undefined, {state:'idle',message:'请选择专用文件夹'}]) {
+    const node = container();
+    render(node, {
+      agentOsImportState:'manual_required', agentOsImportMessage:'请手动导入本机生成的只读索引。',
+      jarvisLive, jarvisRemote:{state:'synced',generatedAt:'2026-01-01T00:00:00Z',
+        rows:[{id:'t_1234aaaa',company:'万嘉',kind:'模拟',state:'执行中',version:1,assets:0,roles:[]}]},
+    });
+    assert.match(node.innerHTML,/Mini 同步 · 只读 · 1 项任务/);
+    assert.match(node.innerHTML,/t_1234aaaa/);
+    assert.match(node.innerHTML,/无需导入/);
+    assert.match(node.innerHTML,/本机 Agent 目录（可选）/);
+    assert.doesNotMatch(node.innerHTML,/请手动导入|请选择专用文件夹|请导入扫描器|连接 Mini 实时同步/);
+    assert.match(node.innerHTML,/data-agent-index-import/);
+  }
+});
+
+test('local folder controls and a separate offline summary can coexist without claiming a live cloud connection', () => {
+  const node = container();
+  render(node, {...base,jarvisLive:{state:'watching',message:'本机文件读取中'},
+    jarvisRemote:{state:'offline',generatedAt:'2026-01-01T00:00:00Z',
+      rows:[{id:'t_1234bbbb',company:'花火',kind:'模拟',state:'质检中',version:2,assets:0,roles:[]}]}});
+  assert.match(node.innerHTML,/本机文件读取中/);
+  assert.match(node.innerHTML,/data-jarvis-live="disconnect"/);
+  assert.match(node.innerHTML,/离线，显示上次同步结果/);
+  assert.match(node.innerHTML,/data-agent-details="WANJIA-001"/);
+});

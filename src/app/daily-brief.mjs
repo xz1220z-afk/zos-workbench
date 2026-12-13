@@ -1,5 +1,5 @@
-import { buildTodayTop3 } from './priority-engine.mjs?v=2.12.4';
-import { partitionDecisions } from './decision-center.mjs?v=2.12.4';
+import { buildTodayTop3 } from './priority-engine.mjs?v=2.12.5';
+import { partitionDecisions } from './decision-center.mjs?v=2.12.5';
 
 export const CEO_BRIEF_SECTIONS = Object.freeze([
   'yesterday',

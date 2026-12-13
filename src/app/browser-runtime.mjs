@@ -1,15 +1,15 @@
-import { createJarvisRemote } from './jarvis-remote.mjs?v=2.12.4';
-import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.4';
-import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.4';
-import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.4';
-import { createOperatingLoop } from './operating-loop.mjs?v=2.12.4';
-import { createSyncController } from './sync-controller.mjs?v=2.12.4';
-import { createPushClient } from './push-notifications.mjs?v=2.12.4';
-import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.4';
-import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.4';
-import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.4';
-import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.4';
-import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.4';
+import { createJarvisRemote } from './jarvis-remote.mjs?v=2.12.5';
+import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.5';
+import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.5';
+import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.5';
+import { createOperatingLoop } from './operating-loop.mjs?v=2.12.5';
+import { createSyncController } from './sync-controller.mjs?v=2.12.5';
+import { createPushClient } from './push-notifications.mjs?v=2.12.5';
+import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.5';
+import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.5';
+import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.5';
+import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.5';
+import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.5';
 
 export const BROWSER_SUPABASE_CONFIG = Object.freeze({
   url: 'https://dtwvyramgbwtlyhmkhkd.supabase.co',
