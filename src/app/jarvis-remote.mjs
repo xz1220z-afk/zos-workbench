@@ -6,32 +6,43 @@ export function createJarvisRemote({ owner, url, anonKey, token, fetchImpl, brow
   endpoint.searchParams.set('select', 'revision,generated_at,items');
   endpoint.searchParams.set('limit', '1');
   let active = false, generation = 0, prior = null, request = null, dirty = false;
-  let offline = false;
+  let offline = false, requestStarted = 0;
+  function invalidateRequest() {
+    generation++; request=null; dirty=false;
+  }
   function wentOffline() {
     if (!active || offline) return;
     offline = true;
-    generation++;
-    request = null;
-    dirty = false;
+    invalidateRequest();
     if (prior && prior.state !== 'offline') {
       prior = { ...prior, state: 'offline' };
       onFeed(prior);
     }
   }
-  function cameOnline() {
+  function resume() {
+    if (!active || document?.visibilityState === 'hidden') return;
+    // Network flags can remain stale after a phone resumes. A real authenticated GET is authoritative.
     offline = false;
+    if (request && Date.now()-requestStarted > 15000) invalidateRequest();
     return refresh();
+  }
+  function visibilityChanged() {
+    if (document?.visibilityState === 'hidden') invalidateRequest();
+    else resume();
   }
   function refresh() {
     if (!active || offline || document?.visibilityState === 'hidden') return;
     if (request) { dirty = true; return request; }
     const id = generation;
+    requestStarted = Date.now();
     request = (async () => {
       try {
         const bearer = await token();
-        if (!active || id !== generation || !bearer) return;
+        if (!active || id !== generation) return;
+        if (!bearer) { prior=null; onFeed(null); return; }
         const result = await fetchImpl(endpoint, {
-          method:'GET', cache:'no-store', headers:{ apikey: anonKey, Authorization:'Bearer '+bearer },
+          method:'GET', cache:'no-store', signal:globalThis.AbortSignal?.timeout?.(15000),
+          headers:{ apikey: anonKey, Authorization:'Bearer '+bearer },
         });
         if (!active || id !== generation) return;
         if ([401,403].includes(result.status)) {
@@ -51,8 +62,9 @@ export function createJarvisRemote({ owner, url, anonKey, token, fetchImpl, brow
         prior = { state:'synced', revision:row.revision, generatedAt:row.generated_at, rows:row.items };
         onFeed(prior);
       } catch {
-        if (active && id === generation && prior) {
-          prior = {...prior,state:'offline'}; onFeed(prior);
+        if (active && id === generation) {
+          if (prior) { prior = {...prior,state:'offline'}; onFeed(prior); }
+          else onFeed({state:'unavailable', rows:[]});
         }
       } finally {
         if (generation === id) {
@@ -65,13 +77,12 @@ export function createJarvisRemote({ owner, url, anonKey, token, fetchImpl, brow
   }
   function listen(method) {
     browser?.[method]?.('offline',wentOffline);
-    browser?.[method]?.('online',cameOnline);
-    for (const event of ['pageshow','focus']) browser?.[method]?.(event,refresh);
-    document?.[method]?.('visibilitychange',refresh);
+    for (const event of ['online','pageshow','focus']) browser?.[method]?.(event,resume);
+    document?.[method]?.('visibilitychange',visibilityChanged);
   }
   return {
-    start(){ if (!active) {active=true;offline=browser?.navigator?.onLine === false;listen('addEventListener');return refresh();} },
-    refresh,
+    start(){ if (!active) {active=true;offline=false;listen('addEventListener');return refresh();} },
+    refresh, resume,
     stop(){ active=false;generation++;listen('removeEventListener');prior=request=null;dirty=false;onFeed(null); }
   };
 }

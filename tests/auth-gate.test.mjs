@@ -297,3 +297,82 @@ test('a successful connection check restores the session only after owner verifi
   assert.equal((await gate.bootstrap()).status, 'authorized');
   assert.deepEqual(checks, ['connection', 'refresh', 'owner']);
 });
+
+test('temporary owner verification failure keeps rotated credentials unusable until verified', async () => {
+  const initial = session();
+  const storage = createMemoryStorage({ [AUTH_STORAGE_KEYS.session]: JSON.stringify(initial) });
+  let refreshed = 0;
+  let verified = 0;
+  const gate = createAuthGate({
+    storage, deviceId:'device',
+    auth: { refreshSession:async () => { refreshed++; return session('owner-user','new'); } },
+    verifyOwner:async token => {
+      assert.equal(token,'access-new');
+      if (++verified === 1) throw new TypeError('Failed to fetch');
+      return { state:'authorized' };
+    },
+  });
+  assert.equal((await gate.bootstrap()).status,'blocked');
+  assert.equal(gate.canRecheck(),true);
+  assert.equal(gate.getSession(),null);
+  await assert.rejects(gate.getAccessToken(), /authentication_required/);
+  assert.deepEqual(JSON.parse(storage.getItem(AUTH_STORAGE_KEYS.session)),initial);
+  assert.equal((await gate.bootstrap()).status,'authorized');
+  assert.equal(refreshed,1);
+  assert.equal(verified,2);
+  assert.equal(gate.canRecheck(),false);
+  assert.equal(await gate.getAccessToken(),'access-new');
+});
+
+test('only temporary failure with matching stored session is retryable', async () => {
+  for (const [failure, expected] of [
+    [Object.assign(new Error(), {status:503}), true],
+    [Object.assign(new Error(), {status:403}), false],
+    [Object.assign(new Error(), {code:'authorization_forbidden'}), false],
+    [new Error('owner_session_contract_invalid'), false],
+  ]) {
+    const storage = createMemoryStorage({ [AUTH_STORAGE_KEYS.session]: JSON.stringify(session()) });
+    const gate=createAuthGate({
+      storage, deviceId:'device', auth:{refreshSession:async()=>session()},
+      verifyOwner:async()=>{throw failure;},
+    });
+    assert.equal((await gate.bootstrap()).status,'blocked');
+    assert.equal(gate.canRecheck(),expected);
+    storage.setItem(AUTH_STORAGE_KEYS.session, JSON.stringify(session('other')));
+    assert.equal(gate.canRecheck(),false);
+  }
+});
+
+test('removal of a saved session in another tab prevents late owner verification from restoring it', async () => {
+  const storage = createMemoryStorage({ [AUTH_STORAGE_KEYS.session]: JSON.stringify(session()) });
+  const gate=createAuthGate({
+    storage, deviceId:'device', auth:{refreshSession:async()=>session()},
+    verifyOwner:async()=>{storage.removeItem(AUTH_STORAGE_KEYS.session);return {state:'authorized'};},
+  });
+  assert.equal((await gate.bootstrap()).status,'signed_out');
+  assert.equal(gate.getSession(),null);
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session),null);
+  assert.equal(gate.canRecheck(),false);
+});
+
+test('sign-out during owner recheck does not recreate the saved session or permit another recovery', async () => {
+  const storage = createMemoryStorage({ [AUTH_STORAGE_KEYS.session]: JSON.stringify(session()) });
+  let finish;
+  let online = false;
+  const gate = createAuthGate({
+    storage, deviceId:'device', auth:{ refreshSession:async()=>session('owner-user','new') },
+    isOnline:()=>online,
+    verifyOwner:()=>new Promise(resolve=>{ finish=resolve; }),
+  });
+  await gate.bootstrap();
+  assert.equal(gate.canRecheck(),true);
+  online=true;
+  const attempt=gate.bootstrap();
+  await new Promise(resolve=>setImmediate(resolve));
+  await gate.signOut();
+  finish({state:'authorized'});
+  assert.equal((await attempt).status,'signed_out');
+  assert.equal(gate.canRecheck(),false);
+  assert.equal(gate.getSession(),null);
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session),null);
+});

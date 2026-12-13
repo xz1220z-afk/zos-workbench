@@ -1,99 +1,99 @@
-import { createJarvisLive } from './app/jarvis-live.mjs?v=2.12.5';
-import { createStateStore, readPersistedStateForBackup } from './app/state-store.mjs?v=2.12.5';
-import { installSettingsSyncBridge } from './app/settings-sync-bridge.mjs?v=2.12.5';
-import { render as renderDashboard } from './app/views/dashboard-view.mjs?v=2.12.5';
-import { render as renderDecisions } from './app/views/decision-view.mjs?v=2.12.5';
-import { render as renderTargets } from './app/views/targets-view.mjs?v=2.12.5';
-import { render as renderHealth } from './app/views/health-view.mjs?v=2.12.5';
-import { render as renderMobile } from './app/views/mobile-view.mjs?v=2.12.5';
-import { BROWSER_SUPABASE_CONFIG, createBrowserOperatingRuntime, createSupabaseReachability } from './app/browser-runtime.mjs?v=2.12.5';
-import { createSupabaseAuth } from './supabase-auth.mjs?v=2.12.5';
-import { createAuthGate } from './app/auth-gate.mjs?v=2.12.5';
-import { createOwnerSessionClient } from './app/owner-session-client.mjs?v=2.12.5';
-import { createAuthenticatedBootstrap } from './app/authenticated-bootstrap.mjs?v=2.12.5';
-import { renderLogin } from './app/views/login-view.mjs?v=2.12.5';
-import { buildCalendar, calendarLayout, detectCalendarConflicts, redactLifeEventForWork } from './app/calendar-center.mjs?v=2.12.5';
-import { calendarEventCapabilities, calendarRecordSyncState, normalizeCalendarDraft } from './app/calendar-event.mjs?v=2.12.5';
-import { calendarRangeKey, calendarVisibleRange, dateKey, moveCalendarAnchor } from './app/calendar-range.mjs?v=2.12.5';
-import { calendarSelectionDraft, normalizeCalendarSelection, shouldBeginCalendarSelection } from './app/calendar-selection.mjs?v=2.12.5';
-import { calendarExceptionId, seriesMutationRecords } from './app/calendar-recurrence.mjs?v=2.12.5';
-import { normalizeTask, groupAgenda } from './app/task-center.mjs?v=2.12.5';
-import { buildMobileMoreGroups } from './app/mobile-navigation.mjs?v=2.12.5';
-import { createFocusSession, transitionFocus, focusSnapshot, applyFocusCompletion, summarizeFocus } from './app/focus-center.mjs?v=2.12.5';
-import { normalizeCountdown, countdownDistance } from './app/countdown-center.mjs?v=2.12.5';
-import { buildImportantDates } from './app/important-dates.mjs?v=2.12.5';
-import { queryAvailability } from './app/availability-center.mjs?v=2.12.5';
-import { searchMerchants, buildMerchantProfile } from './app/merchant-center.mjs?v=2.12.5';
-import { buildMerchantDiagnostic, buildWanjiaOpsModel } from './app/wanjia-ops-center.mjs?v=2.12.5';
-import { buildWanjiaOpsNavigation, normalizeWanjiaOpsPane } from './app/wanjia-ops-navigation.mjs?v=2.12.5';
-import { filterIntelligence, normalizeIntelligenceItem, sortIntelligence, todayMustRead, transitionIntelligence } from './app/intelligence-center.mjs?v=2.12.5';
-import { buildIntelligenceAnswer } from './app/intelligence-explainer.mjs?v=2.12.5';
-import { fetchSelectedWeather, requestCurrentWeatherLocation, DEFAULT_WEATHER_LOCATION } from './app/weather-center.mjs?v=2.12.5';
-import { normalizeKnowledgeContextIndex } from './knowledge-context-index.mjs?v=2.12.5';
-import { buildLifeAgenda, summarizeLife } from './app/life-os.mjs?v=2.12.5';
-import { upcomingRituals } from './app/ritual-calendar.mjs?v=2.12.5';
-import { parsePrivateDateMetadata } from './app/private-date-import.mjs?v=2.12.5';
-import { buildSearchIndex, searchWorkspace } from './app/search-center.mjs?v=2.12.5';
-import { render as renderIntelligence } from './app/views/intelligence-view.mjs?v=2.12.5';
-import { render as renderCalendar } from './app/views/calendar-view.mjs?v=2.12.5';
-import { render as renderLife } from './app/views/life-view.mjs?v=2.12.5';
-import { render as renderSearch } from './app/views/search-view.mjs?v=2.12.5';
-import { render as renderLingli } from './app/views/lingli-view.mjs?v=2.12.5';
-import { buildRelations } from './app/relation-center.mjs?v=2.12.5';
-import { createReviewDraft } from './app/review-center.mjs?v=2.12.5';
-import { render as renderRelations } from './app/views/relation-view.mjs?v=2.12.5';
-import { render as renderReviews } from './app/views/review-view.mjs?v=2.12.5';
-import { render as renderTodayExecution } from './app/views/today-execution-view.mjs?v=2.12.5';
-import { render as renderTaskCenter } from './app/views/task-view.mjs?v=2.12.5';
-import { render as renderFocus } from './app/views/focus-view.mjs?v=2.12.5';
-import { render as renderAvailability } from './app/views/availability-view.mjs?v=2.12.5';
-import { render as renderMerchant } from './app/views/merchant-view.mjs?v=2.12.5';
-import { render as renderWanjiaOps, renderActivePanel as renderWanjiaActivePanel } from './app/views/wanjia-ops-view.mjs?v=2.12.5';
-import { createAutoRefreshController } from './app/auto-refresh-controller.mjs?v=2.12.5';
-import { buildCompanyOperatingContract } from './app/company-operating-contract.mjs?v=2.12.5';
-import { buildCompanyCockpit } from './app/company-cockpit.mjs?v=2.12.5';
-import { render as renderCompanyCockpit } from './app/views/company-cockpit-view.mjs?v=2.12.5';
-import { buildTodayTop3 } from './app/priority-engine.mjs?v=2.12.5';
-import { buildWorkHomepagePresence } from './app/homepage-presence.mjs?v=2.12.5';
-import { safeAiErrorMessage } from './app/ai-error-messages.mjs?v=2.12.5';
-import { buildDurableReminderSchedule, buildReminderQueue, notifyGrantedReminders } from './app/reminder-center.mjs?v=2.12.5';
-import { buildDailyDigestItems, buildEveningDigest, buildMorningDigest } from './app/daily-digest.mjs?v=2.12.5';
-import { enablePushNotifications, pushCapabilityState } from './app/push-notifications.mjs?v=2.12.5';
-import { runCompanyAgent } from './app/company-agent-hub.mjs?v=2.12.5';
-import { buildReliabilityOverview, buildSafeBackup, listRestorableItems, reminderSnoozeAt } from './app/reliability-center.mjs?v=2.12.5';
-import { contentOverview, contentPerformance, evaluateExperiment, normalizeContentItem, transitionContent, buildCompoundCandidate } from './app/content-growth.mjs?v=2.12.5';
-import { createBrainstorm, createKnowledgeCard, knowledgeReviewQueue, normalizeReadingItem, selectBrainstormDirection } from './app/knowledge-workspace.mjs?v=2.12.5';
-import { normalizeSocialInsight, rankSocialOpportunities } from './app/social-insight-center.mjs?v=2.12.5';
-import { createAgentRun, summarizeAgentRuns } from './app/agent-workbench.mjs?v=2.12.5';
-import { buildAiOffice } from './app/ai-office.mjs?v=2.12.5';
-import { buildExecutionLedger } from './app/execution-ledger.mjs?v=2.12.5';
-import { buildContinuityPrompts } from './app/continuity-engine.mjs?v=2.12.5';
-import { buildMobileAgentDirectory } from './app/mobile-agent-directory.mjs?v=2.12.5';
-import { validateAgentOsIndex } from './app/agent-os-index-contract.mjs?v=2.12.5';
+import { createJarvisLive } from './app/jarvis-live.mjs?v=2.12.6';
+import { createStateStore, readPersistedStateForBackup } from './app/state-store.mjs?v=2.12.6';
+import { installSettingsSyncBridge } from './app/settings-sync-bridge.mjs?v=2.12.6';
+import { render as renderDashboard } from './app/views/dashboard-view.mjs?v=2.12.6';
+import { render as renderDecisions } from './app/views/decision-view.mjs?v=2.12.6';
+import { render as renderTargets } from './app/views/targets-view.mjs?v=2.12.6';
+import { render as renderHealth } from './app/views/health-view.mjs?v=2.12.6';
+import { render as renderMobile } from './app/views/mobile-view.mjs?v=2.12.6';
+import { BROWSER_SUPABASE_CONFIG, createBrowserOperatingRuntime, createSupabaseReachability } from './app/browser-runtime.mjs?v=2.12.6';
+import { createSupabaseAuth } from './supabase-auth.mjs?v=2.12.6';
+import { createAuthGate } from './app/auth-gate.mjs?v=2.12.6';
+import { createOwnerSessionClient } from './app/owner-session-client.mjs?v=2.12.6';
+import { createAuthenticatedBootstrap } from './app/authenticated-bootstrap.mjs?v=2.12.6';
+import { renderLogin } from './app/views/login-view.mjs?v=2.12.6';
+import { buildCalendar, calendarLayout, detectCalendarConflicts, redactLifeEventForWork } from './app/calendar-center.mjs?v=2.12.6';
+import { calendarEventCapabilities, calendarRecordSyncState, normalizeCalendarDraft } from './app/calendar-event.mjs?v=2.12.6';
+import { calendarRangeKey, calendarVisibleRange, dateKey, moveCalendarAnchor } from './app/calendar-range.mjs?v=2.12.6';
+import { calendarSelectionDraft, normalizeCalendarSelection, shouldBeginCalendarSelection } from './app/calendar-selection.mjs?v=2.12.6';
+import { calendarExceptionId, seriesMutationRecords } from './app/calendar-recurrence.mjs?v=2.12.6';
+import { normalizeTask, groupAgenda } from './app/task-center.mjs?v=2.12.6';
+import { buildMobileMoreGroups } from './app/mobile-navigation.mjs?v=2.12.6';
+import { createFocusSession, transitionFocus, focusSnapshot, applyFocusCompletion, summarizeFocus } from './app/focus-center.mjs?v=2.12.6';
+import { normalizeCountdown, countdownDistance } from './app/countdown-center.mjs?v=2.12.6';
+import { buildImportantDates } from './app/important-dates.mjs?v=2.12.6';
+import { queryAvailability } from './app/availability-center.mjs?v=2.12.6';
+import { searchMerchants, buildMerchantProfile } from './app/merchant-center.mjs?v=2.12.6';
+import { buildMerchantDiagnostic, buildWanjiaOpsModel } from './app/wanjia-ops-center.mjs?v=2.12.6';
+import { buildWanjiaOpsNavigation, normalizeWanjiaOpsPane } from './app/wanjia-ops-navigation.mjs?v=2.12.6';
+import { filterIntelligence, normalizeIntelligenceItem, sortIntelligence, todayMustRead, transitionIntelligence } from './app/intelligence-center.mjs?v=2.12.6';
+import { buildIntelligenceAnswer } from './app/intelligence-explainer.mjs?v=2.12.6';
+import { fetchSelectedWeather, requestCurrentWeatherLocation, DEFAULT_WEATHER_LOCATION } from './app/weather-center.mjs?v=2.12.6';
+import { normalizeKnowledgeContextIndex } from './knowledge-context-index.mjs?v=2.12.6';
+import { buildLifeAgenda, summarizeLife } from './app/life-os.mjs?v=2.12.6';
+import { upcomingRituals } from './app/ritual-calendar.mjs?v=2.12.6';
+import { parsePrivateDateMetadata } from './app/private-date-import.mjs?v=2.12.6';
+import { buildSearchIndex, searchWorkspace } from './app/search-center.mjs?v=2.12.6';
+import { render as renderIntelligence } from './app/views/intelligence-view.mjs?v=2.12.6';
+import { render as renderCalendar } from './app/views/calendar-view.mjs?v=2.12.6';
+import { render as renderLife } from './app/views/life-view.mjs?v=2.12.6';
+import { render as renderSearch } from './app/views/search-view.mjs?v=2.12.6';
+import { render as renderLingli } from './app/views/lingli-view.mjs?v=2.12.6';
+import { buildRelations } from './app/relation-center.mjs?v=2.12.6';
+import { createReviewDraft } from './app/review-center.mjs?v=2.12.6';
+import { render as renderRelations } from './app/views/relation-view.mjs?v=2.12.6';
+import { render as renderReviews } from './app/views/review-view.mjs?v=2.12.6';
+import { render as renderTodayExecution } from './app/views/today-execution-view.mjs?v=2.12.6';
+import { render as renderTaskCenter } from './app/views/task-view.mjs?v=2.12.6';
+import { render as renderFocus } from './app/views/focus-view.mjs?v=2.12.6';
+import { render as renderAvailability } from './app/views/availability-view.mjs?v=2.12.6';
+import { render as renderMerchant } from './app/views/merchant-view.mjs?v=2.12.6';
+import { render as renderWanjiaOps, renderActivePanel as renderWanjiaActivePanel } from './app/views/wanjia-ops-view.mjs?v=2.12.6';
+import { createAutoRefreshController } from './app/auto-refresh-controller.mjs?v=2.12.6';
+import { buildCompanyOperatingContract } from './app/company-operating-contract.mjs?v=2.12.6';
+import { buildCompanyCockpit } from './app/company-cockpit.mjs?v=2.12.6';
+import { render as renderCompanyCockpit } from './app/views/company-cockpit-view.mjs?v=2.12.6';
+import { buildTodayTop3 } from './app/priority-engine.mjs?v=2.12.6';
+import { buildWorkHomepagePresence } from './app/homepage-presence.mjs?v=2.12.6';
+import { safeAiErrorMessage } from './app/ai-error-messages.mjs?v=2.12.6';
+import { buildDurableReminderSchedule, buildReminderQueue, notifyGrantedReminders } from './app/reminder-center.mjs?v=2.12.6';
+import { buildDailyDigestItems, buildEveningDigest, buildMorningDigest } from './app/daily-digest.mjs?v=2.12.6';
+import { enablePushNotifications, pushCapabilityState } from './app/push-notifications.mjs?v=2.12.6';
+import { runCompanyAgent } from './app/company-agent-hub.mjs?v=2.12.6';
+import { buildReliabilityOverview, buildSafeBackup, listRestorableItems, reminderSnoozeAt } from './app/reliability-center.mjs?v=2.12.6';
+import { contentOverview, contentPerformance, evaluateExperiment, normalizeContentItem, transitionContent, buildCompoundCandidate } from './app/content-growth.mjs?v=2.12.6';
+import { createBrainstorm, createKnowledgeCard, knowledgeReviewQueue, normalizeReadingItem, selectBrainstormDirection } from './app/knowledge-workspace.mjs?v=2.12.6';
+import { normalizeSocialInsight, rankSocialOpportunities } from './app/social-insight-center.mjs?v=2.12.6';
+import { createAgentRun, summarizeAgentRuns } from './app/agent-workbench.mjs?v=2.12.6';
+import { buildAiOffice } from './app/ai-office.mjs?v=2.12.6';
+import { buildExecutionLedger } from './app/execution-ledger.mjs?v=2.12.6';
+import { buildContinuityPrompts } from './app/continuity-engine.mjs?v=2.12.6';
+import { buildMobileAgentDirectory } from './app/mobile-agent-directory.mjs?v=2.12.6';
+import { validateAgentOsIndex } from './app/agent-os-index-contract.mjs?v=2.12.6';
 import {
   agentDetails, buildAgentAnalysisRequest, buildAgentInvocationDraft, buildAgentOsOverview, buildRelationReminderDrafts,
   compareAgentOsIndexes, visibleAgents,
-} from './app/agent-os-center.mjs?v=2.12.5';
+} from './app/agent-os-center.mjs?v=2.12.6';
 import {
   agentRuntimeAvailability, completeAgentTaskArchive, confirmContextCandidate,
   confirmedContextForAgent, createAgentTaskArchive, createContextCandidate, rejectContextCandidate,
-} from './app/agent-task-context.mjs?v=2.12.5';
-import { render as renderContentGrowth } from './app/views/content-growth-view.mjs?v=2.12.5';
-import { render as renderKnowledgeWorkspace } from './app/views/knowledge-workspace-view.mjs?v=2.12.5';
-import { render as renderSocialInsights } from './app/views/social-insights-view.mjs?v=2.12.5';
-import { render as renderAgentWorkbench } from './app/views/agent-workbench-view.mjs?v=2.12.5';
-import { buildDurableStateView, parseBackupFile, summarizeBackup } from './app/data-durability.mjs?v=2.12.5';
-import { createIndexedDbSnapshotAdapter, createSnapshotRepository } from './app/snapshot-repository.mjs?v=2.12.5';
-import { applyDecisionAction, applyDecisionBatch, partitionDecisions } from './app/decision-center.mjs?v=2.12.5';
-import { createAiCommand, normalizeAiCommandResult, sanitizeAiActivity, transitionAiCommand } from './app/ai-command-center.mjs?v=2.12.5';
-import { routeIntent } from './app/intent-router.mjs?v=2.12.5';
-import { executeControlledAction } from './app/controlled-execution.mjs?v=2.12.5';
-import { createVoiceInput } from './app/voice-input.mjs?v=2.12.5';
-import { createBrowserSpeechOutput, createVoiceTurn } from './app/voice-turn.mjs?v=2.12.5';
-import { createRealtimeVoice } from './app/realtime-voice.mjs?v=2.12.5';
-import { renderMobileCommandSheet } from './app/views/mobile-command-sheet.mjs?v=2.12.5';
+} from './app/agent-task-context.mjs?v=2.12.6';
+import { render as renderContentGrowth } from './app/views/content-growth-view.mjs?v=2.12.6';
+import { render as renderKnowledgeWorkspace } from './app/views/knowledge-workspace-view.mjs?v=2.12.6';
+import { render as renderSocialInsights } from './app/views/social-insights-view.mjs?v=2.12.6';
+import { render as renderAgentWorkbench } from './app/views/agent-workbench-view.mjs?v=2.12.6';
+import { buildDurableStateView, parseBackupFile, summarizeBackup } from './app/data-durability.mjs?v=2.12.6';
+import { createIndexedDbSnapshotAdapter, createSnapshotRepository } from './app/snapshot-repository.mjs?v=2.12.6';
+import { applyDecisionAction, applyDecisionBatch, partitionDecisions } from './app/decision-center.mjs?v=2.12.6';
+import { createAiCommand, normalizeAiCommandResult, sanitizeAiActivity, transitionAiCommand } from './app/ai-command-center.mjs?v=2.12.6';
+import { routeIntent } from './app/intent-router.mjs?v=2.12.6';
+import { executeControlledAction } from './app/controlled-execution.mjs?v=2.12.6';
+import { createVoiceInput } from './app/voice-input.mjs?v=2.12.6';
+import { createBrowserSpeechOutput, createVoiceTurn } from './app/voice-turn.mjs?v=2.12.6';
+import { createRealtimeVoice } from './app/realtime-voice.mjs?v=2.12.6';
+import { renderMobileCommandSheet } from './app/views/mobile-command-sheet.mjs?v=2.12.6';
 
-export const APP_VERSION = '2.12.5';
+export const APP_VERSION = '2.12.6';
 const LAST_PROTECTED_VERSION_KEY = 'zos_last_protected_app_version';
 const SYNC_META_KEY = 'zos_sync_meta_v2';
 const LEGACY_COLLECTION_KEYS = Object.freeze({
@@ -373,7 +373,7 @@ export function createCeoOsApplication(config = {}) {
           ? readPersistedStateForBackup({ rawSnapshot: preUpgradeRaw, now, deviceId, createId: browserId })
           : currentDurableState());
         await snapshotRepository.save({
-          kind: 'upgrade', appVersion: previousVersion || 'pre-2.12.5',
+          kind: 'upgrade', appVersion: previousVersion || 'pre-2.12.6',
           backup: buildSafeBackup({ state: checkpointState, baseRevisions: store.loadBaseRevisions?.() || {}, createdAt: now() }),
         });
         storage?.setItem?.(LAST_PROTECTED_VERSION_KEY, APP_VERSION);
@@ -4060,7 +4060,7 @@ export function createCeoOsApplication(config = {}) {
           renderAll();
         },
         onJarvisFeed: (feed) => {
-          runtime.jarvisRemote = feed;
+          runtime.jarvisRemote = feed ? { ...feed, appVersion: APP_VERSION } : null;
           if (started && activePageId() === 'agent-workbench') renderAll();
         },
         onSyncConflict: (items) => {
@@ -4085,16 +4085,6 @@ export function createCeoOsApplication(config = {}) {
         renderAll();
       });
     }
-    if (operatingRuntime.pushClient) {
-      try {
-        const status = await operatingRuntime.pushClient.status();
-        runtime.notificationPublicKey = status.publicKey || null;
-        runtime.notificationState = status.state || pushCapabilityState(document?.defaultView || globalThis);
-      } catch {
-        runtime.notificationState = 'pending_configuration';
-      }
-    }
-    if (!started) return;
     const syncController = operatingRuntime?.syncController || config.syncController;
     void operatingRuntime?.jarvisRemote?.start?.();
     syncController?.start?.();
@@ -4104,6 +4094,16 @@ export function createCeoOsApplication(config = {}) {
     } catch {
       runtime.loopConnected = false;
       runtime.syncStatus = '实时连接暂不可用，自动重试与手动同步仍可使用';
+    }
+    if (!started) return;
+    if (operatingRuntime.pushClient) {
+      try {
+        const status = await operatingRuntime.pushClient.status();
+        runtime.notificationPublicKey = status.publicKey || null;
+        runtime.notificationState = status.state || pushCapabilityState(document?.defaultView || globalThis);
+      } catch {
+        runtime.notificationState = 'pending_configuration';
+      }
     }
     if (!started) return;
     const factory = config.autoRefreshFactory || createAutoRefreshController;

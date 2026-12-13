@@ -45,3 +45,10 @@ test('task fields are escaped and extraneous details are never rendered', () => 
   assert.match(html, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;&amp;/);
   assert.doesNotMatch(html, /<img|private draft/);
 });
+
+test('failed initial read does not suggest local import or report success',()=>{
+  const html=renderJarvisRemote({state:'unavailable',rows:[]});
+  assert.match(html,/Mini 同步/);
+  assert.match(html,/暂时无法读取/);
+  assert.doesNotMatch(html,/请导入|已同步/);
+});

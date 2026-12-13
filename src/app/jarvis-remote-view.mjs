@@ -1,4 +1,4 @@
-import { escapeHtml } from './views/view-utils.mjs?v=2.12.5';
+import { escapeHtml } from './views/view-utils.mjs?v=2.12.6';
 
 const clock = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -29,6 +29,11 @@ function taskCard(row) {
 }
 
 export function renderJarvisRemote(feed) {
+  const version = feed?.appVersion ? ' · 工作台 v' + escapeHtml(feed.appVersion) : '';
+  if (feed?.state === 'unavailable') return `<section class="ai-office-panel" data-jarvis-remote aria-label="Mini 同步任务">
+    <header><div><h3>Mini 同步 · 只读</h3>
+      <p role="status">暂时无法读取 Mini 任务。网络恢复或回到本页时会自动重试。${version}</p>
+    </div></header></section>`;
   if (!Array.isArray(feed?.rows)) return '';
   const rows = feed.rows.filter(row => row && typeof row.id === 'string' && row.id.trim());
   if (!rows.length) return '';
@@ -36,7 +41,7 @@ export function renderJarvisRemote(feed) {
     : feed.state === 'offline' ? '离线，显示上次同步结果' : '等待连接，显示上次同步结果';
   return `<section class="ai-office-panel" data-jarvis-remote aria-label="Mini 同步任务">
     <header><div><h3>Mini 同步 · 只读 · ${rows.length} 项任务</h3>
-      <p role="status" style="font-size:13px">${status} · Mini 生成于 ${timestamp(feed.generatedAt)}（北京时间）</p>
+      <p role="status" style="font-size:13px">${status} · Mini 生成于 ${timestamp(feed.generatedAt)}（北京时间）${version}</p>
     </div></header>
     <div class="ai-office-seats">${rows.map(taskCard).join('')}</div>
   </section>`;

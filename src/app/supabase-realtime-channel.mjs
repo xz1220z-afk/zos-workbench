@@ -40,31 +40,38 @@ export function createSupabaseRealtimeChannelFactory({
     function send(event, payload = {}, targetTopic = topic) {
       if (!socket || socket.readyState !== 1) return false;
       const ref = nextRef();
-      socket.send(JSON.stringify({ topic: targetTopic, event, payload, ref }));
+      try { socket.send(JSON.stringify({ topic: targetTopic, event, payload, ref })); }
+      catch (error) { if (event === 'access_token') throw error; return false; }
       return ref;
     }
     function clearTimers() {
-      if (heartbeat) clock.clearInterval?.(heartbeat);
-      if (reconnect) clock.clearTimeout?.(reconnect);
+      if (heartbeat != null) clock.clearInterval?.(heartbeat);
+      if (reconnect != null) clock.clearTimeout?.(reconnect);
       heartbeat = null;
       reconnect = null;
     }
     function scheduleReconnect() {
-      if (stopped || reconnect) return;
+      if (stopped || reconnect != null) return;
       const delay = reconnectDelays[Math.min(reconnectAttempt, reconnectDelays.length - 1)];
       reconnectAttempt += 1;
       onStatus({ phase: 'reconnecting', safeCode: null });
-      reconnect = clock.setTimeout?.(() => {
+      if (stopped) return;
+      const attempt = clock.setTimeout?.(() => {
+        if (stopped || reconnect !== attempt) return;
         reconnect = null;
-        if (!stopped) connect();
+        connect();
       }, delay);
+      reconnect = attempt;
     }
     function connect() {
       if (stopped) return;
       onStatus({ phase: 'connecting', safeCode: null });
+      if (stopped) return;
       const current = new WebSocketImpl(socketUrl(url, anonKey));
       socket = current;
-      let joinRef;
+      let joinRef = null;
+      let joined = false;
+      let heartbeatRef = null;
       function reconnectChannel(safeCode) {
         if (stopped || socket !== current) return;
         socket = null;
@@ -88,23 +95,44 @@ export function createSupabaseRealtimeChannelFactory({
           },
           access_token: token,
         });
-        heartbeat = clock.setInterval?.(() => send('heartbeat', {}, 'phoenix'), 25_000);
+        if (!joinRef) reconnectChannel('realtime_subscription_failed');
       });
+      // Reuse the one heartbeat to bound handshake, subscription and half-open socket waits.
+      heartbeat = clock.setInterval?.(() => {
+        if (stopped || socket !== current) return;
+        if (current.readyState !== 1 || heartbeatRef !== null) {
+          reconnectChannel('realtime_connection_failed');
+          return;
+        }
+        if (!joined) {
+          reconnectChannel('realtime_subscription_failed');
+          return;
+        }
+        heartbeatRef = send('heartbeat', {}, 'phoenix');
+        if (!heartbeatRef) reconnectChannel('realtime_connection_failed');
+      }, 25_000);
       current.addEventListener('message', (event) => {
         if (stopped || socket !== current) return;
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
+        if (message?.topic === 'phoenix' && message.event === 'phx_reply'
+            && heartbeatRef !== null && String(message.ref) === heartbeatRef) {
+          if (message.payload?.status === 'ok') heartbeatRef = null;
+          else reconnectChannel('realtime_connection_failed');
+          return;
+        }
         if (message?.topic !== topic) return;
         if (message.event === 'phx_error' || message.event === 'phx_close'
             || (message.event === 'system' && message.payload?.status === 'error')) {
           reconnectChannel('realtime_subscription_failed');
           return;
         }
-        if (message.event === 'phx_reply' && String(message.ref) === joinRef) {
+        if (!joined && joinRef && message.event === 'phx_reply' && String(message.ref) === joinRef) {
           if (message.payload?.status === 'ok') {
+            joined = true;
             reconnectAttempt = 0;
             onStatus({ phase: 'connected', safeCode: null });
-            onJarvisChange?.();
+            if (!stopped && socket === current) onJarvisChange?.();
           } else {
             reconnectChannel('realtime_subscription_failed');
           }

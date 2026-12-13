@@ -1,5 +1,5 @@
-import { buildWanjiaHistoryModel } from './wanjia-history.mjs?v=2.12.5';
-import { buildWanjiaOpsNavigation } from './wanjia-ops-navigation.mjs?v=2.12.5';
+import { buildWanjiaHistoryModel } from './wanjia-history.mjs?v=2.12.6';
+import { buildWanjiaOpsNavigation } from './wanjia-ops-navigation.mjs?v=2.12.6';
 
 const STATUS_LABELS = Object.freeze({
   realtime_validated: '实时已校验',

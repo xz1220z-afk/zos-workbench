@@ -16,13 +16,49 @@ export function createAuthenticatedBootstrap({
   loginRoot,
   renderLogin,
   createApplication,
+  document = appRoot?.ownerDocument || globalThis.document,
+  browser = document?.defaultView || globalThis,
 } = {}) {
   if (!gate || !appRoot || !loginRoot || typeof renderLogin !== 'function' || typeof createApplication !== 'function') {
     throw new Error('authenticated_bootstrap_configuration_invalid');
   }
   let application = null;
+  let watching = false;
+  let retrying = false;
+  let lifecycle = 0;
+
+  function watch(enabled) {
+    if (watching === enabled) return;
+    watching = enabled;
+    const method = enabled ? 'addEventListener' : 'removeEventListener';
+    browser?.[method]?.('online', recheck);
+    browser?.[method]?.('pageshow', recheck);
+    browser?.[method]?.('focus', recheck);
+    document?.[method]?.('visibilitychange', recheck);
+  }
+
+  async function recheck() {
+    if (!watching || retrying || application || document?.visibilityState === 'hidden') return;
+    if (!gate.canRecheck?.()) { watch(false); return; }
+    retrying = true;
+    const attempt = lifecycle;
+    try {
+      const next = await gate.bootstrap();
+      if (attempt === lifecycle && !application) await show(next);
+    } catch {
+      if (attempt === lifecycle && !application) watch(Boolean(gate.canRecheck?.()));
+    } finally {
+      retrying = false;
+    }
+  }
+
+  function cancelRecovery() {
+    lifecycle += 1;
+    watch(false);
+  }
 
   async function show(state) {
+    watch(state?.status === 'blocked' && Boolean(gate.canRecheck?.()));
     if (state?.status === 'authorized') {
       loginRoot.hidden = true;
       loginRoot.setAttribute?.('aria-hidden', 'true');
@@ -53,6 +89,7 @@ export function createAuthenticatedBootstrap({
   }
 
   gate.subscribe?.((state) => {
+    if (state.status === 'authenticating' || state.status === 'signed_out') cancelRecovery();
     if (application && state.status !== 'authorized') void show(state);
   });
 
@@ -65,6 +102,7 @@ export function createAuthenticatedBootstrap({
     },
 
     async signOut() {
+      cancelRecovery();
       lockWorkspace(appRoot);
       application?.stop?.();
       application = null;
@@ -72,6 +110,7 @@ export function createAuthenticatedBootstrap({
     },
 
     async removeDevice() {
+      cancelRecovery();
       lockWorkspace(appRoot);
       application?.stop?.();
       application = null;

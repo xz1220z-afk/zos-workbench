@@ -49,3 +49,11 @@ test('owner session edge function is identity-only and JWT protected', async () 
   assert.doesNotMatch(source, /user\.id|token/);
   assert.match(config, /\[functions\.zos-auth-session\][\s\S]*?verify_jwt\s*=\s*true/);
 });
+
+test('verification failures carry the numeric status without exposing server text', async()=>{
+  for(const status of [403,503]){
+    const client=createOwnerSessionClient({url:'https://example.invalid',anonKey:'public-key',
+      fetchImpl:async()=>new Response('private upstream message',{status})});
+    await assert.rejects(()=>client.verify('test'),e=>e.status===status && e.message==='owner_session_failed');
+  }
+});

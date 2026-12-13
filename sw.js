@@ -1,11 +1,11 @@
-const CACHE_NAME = 'zos-workbench-v2.12.5';
+const CACHE_NAME = 'zos-workbench-v2.12.6';
 // Resolve from the service worker scope so the PWA works both at a domain root
 // and from a GitHub Pages project path such as /zos-workbench/.
 const ASSETS_TO_CACHE = [
   './',
   'index.html',
   'manifest.json',
-  'assets/app.css?v=2.12.5',
+  'assets/app.css?v=2.12.6',
   'src/data-model.mjs',
   'src/legacy-app.mjs',
   'src/app.mjs',
@@ -131,9 +131,30 @@ const ASSETS_TO_CACHE = [
   'icons/icon-maskable-512x512.png',
   'icons/apple-touch-icon.png'
 ].map(function(asset) {
-  const versionedAsset = asset.endsWith('.mjs') ? `${asset}?v=2.12.5` : asset;
+  const versionedAsset = asset.endsWith('.mjs') ? `${asset}?v=2.12.6` : asset;
   return new URL(versionedAsset, self.registration.scope).href;
 });
+
+const HOME_URL = new URL('./', self.registration.scope).href;
+const INDEX_URL = new URL('index.html', self.registration.scope).href;
+const SHELL_VERSION = CACHE_NAME.slice('zos-workbench-v'.length);
+
+// During a rolling deployment the network may already serve the next release.
+// Only the exact installed release can become the offline shell.
+async function validShell(response, allowNewer = false) {
+  if (!response || response.status !== 200 || response.redirected ||
+      !/^text\/html(?:;|$)/i.test(response.headers.get('content-type') || '')) return false;
+  const html = await response.clone().text();
+  const version = html.match(/src="src\/app\.mjs\?v=(\d+\.\d+\.\d+)"/)?.[1];
+  if (!version || !html.includes('id="zosAppRoot"') || !html.includes('id="zosLoginRoot"') ||
+      !html.includes('src="src/legacy-app.mjs?v=' + version + '"') ||
+      !html.includes('href="assets/app.css?v=' + version + '"')) return false;
+  if (version === SHELL_VERSION) return true;
+  if (!allowNewer) return false;
+  const current = SHELL_VERSION.split('.').map(Number);
+  const difference = version.split('.').map((part, i) => Number(part) - current[i]);
+  return difference.find(value => value !== 0) > 0;
+}
 
 // Install: cache app shell
 self.addEventListener('install', function(event) {
@@ -141,8 +162,13 @@ self.addEventListener('install', function(event) {
     caches.open(CACHE_NAME)
       .then(function(cache) {
         return Promise.all(ASSETS_TO_CACHE.map(function(assetUrl) {
-          return fetch(assetUrl, { cache: 'reload' }).then(function(response) {
+          return fetch(assetUrl, { cache: 'reload' }).then(async function(response) {
             if (!response.ok) throw new Error(`Failed to refresh ${assetUrl}: ${response.status}`);
+            const page = assetUrl === HOME_URL || assetUrl === INDEX_URL;
+            if (response.redirected || (page ? !(await validShell(response)) :
+                /^text\/html/i.test(response.headers.get('content-type') || ''))) {
+              throw new Error('Invalid app shell asset: ' + assetUrl);
+            }
             return cache.put(assetUrl, response);
           });
         }));
@@ -178,53 +204,45 @@ self.addEventListener('activate', function(event) {
   );
 });
 
-// Fetch: cache-first for shell assets, network-first for others, offline fallback
+// Only installation writes public assets. In particular, never store a
+// navigation URL containing a login code, or an arbitrary same-origin response.
+async function loadPage(request) {
+  try {
+    const options = { cache: 'no-store' };
+    if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) options.signal = AbortSignal.timeout(8000);
+    const response = await fetch(request, options);
+    if (await validShell(response, true)) return response;
+  } catch { /* Offline or the network timed out. */ }
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    for (const entry of [INDEX_URL, HOME_URL]) {
+      const cached = await cache.match(entry);
+      if (await validShell(cached)) return cached;
+    }
+  } catch { /* Browser storage can be unavailable in private mode. */ }
+  return offlineResponse();
+}
+
+async function loadAsset(request) {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+  } catch { /* Fall through to the network. */ }
+  return fetch(request, { cache: 'no-store' });
+}
+
 self.addEventListener('fetch', function(event) {
   const request = event.request;
   const url = new URL(request.url);
-
-  // Skip non-GET requests and cross-origin
-  if (request.method !== 'GET' || url.origin !== self.location.origin) {
-    return;
+  if (request.method !== 'GET' || url.origin !== self.location.origin ||
+      request.headers.has('authorization') || request.headers.has('range')) return;
+  const entry = url.origin + url.pathname;
+  if (entry === HOME_URL || entry === INDEX_URL) {
+    event.respondWith(loadPage(request));
+  } else if (ASSETS_TO_CACHE.includes(url.href)) {
+    event.respondWith(loadAsset(request));
   }
-
-  const isShellAsset = ASSETS_TO_CACHE.includes(url.href);
-
-  event.respondWith(
-    caches.match(request).then(function(cachedResponse) {
-      if (isShellAsset) {
-        // Cache-first for shell assets
-        return cachedResponse || fetch(request)
-          .then(function(networkResponse) {
-            if (networkResponse && networkResponse.status === 200) {
-              const responseClone = networkResponse.clone();
-              caches.open(CACHE_NAME).then(function(cache) {
-                cache.put(request, responseClone);
-              });
-            }
-            return networkResponse;
-          })
-          .catch(function() {
-            return cachedResponse || offlineResponse();
-          });
-      }
-
-      // Network-first for other same-origin requests
-      return fetch(request)
-        .then(function(networkResponse) {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then(function(cache) {
-              cache.put(request, responseClone);
-            });
-          }
-          return networkResponse;
-        })
-        .catch(function() {
-          return cachedResponse || offlineResponse();
-        });
-    })
-  );
 });
 
 // Message handling for skip-waiting
@@ -289,7 +307,7 @@ function offlineResponse() {
     {
       status: 503,
       statusText: 'Service Unavailable',
-      headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
     }
   );
 }

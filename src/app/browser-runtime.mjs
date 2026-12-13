@@ -1,15 +1,15 @@
-import { createJarvisRemote } from './jarvis-remote.mjs?v=2.12.5';
-import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.5';
-import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.5';
-import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.5';
-import { createOperatingLoop } from './operating-loop.mjs?v=2.12.5';
-import { createSyncController } from './sync-controller.mjs?v=2.12.5';
-import { createPushClient } from './push-notifications.mjs?v=2.12.5';
-import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.5';
-import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.5';
-import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.5';
-import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.5';
-import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.5';
+import { createJarvisRemote } from './jarvis-remote.mjs?v=2.12.6';
+import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.6';
+import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.6';
+import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.6';
+import { createOperatingLoop } from './operating-loop.mjs?v=2.12.6';
+import { createSyncController } from './sync-controller.mjs?v=2.12.6';
+import { createPushClient } from './push-notifications.mjs?v=2.12.6';
+import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.6';
+import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.6';
+import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.6';
+import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.6';
+import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.6';
 
 export const BROWSER_SUPABASE_CONFIG = Object.freeze({
   url: 'https://dtwvyramgbwtlyhmkhkd.supabase.co',
@@ -198,7 +198,10 @@ export async function createBrowserOperatingRuntime({
   });
   const browserWindow = document?.defaultView || eventTarget || globalThis;
   const WebSocketImpl = browserWindow?.WebSocket || globalThis.WebSocket;
-  const jarvisRemote = ownerAccessToken && config.url === BROWSER_SUPABASE_CONFIG.url
+  let tabs = null;
+  try { tabs = browserWindow?.BroadcastChannel || globalThis.BroadcastChannel || null; }
+  catch { /* Cross-tab hints are optional in restricted browser contexts. */ }
+  const jarvisRemote = ownerAccessToken && config.url?.replace(/\/+$/, '') === BROWSER_SUPABASE_CONFIG.url
     ? createJarvisRemote({ owner:ownerUserId, url:config.url, anonKey:config.anonKey, token:getAccessToken,
         fetchImpl,browser:browserWindow,document,onFeed:onJarvisFeed }) : null;
   realtimeSignal = typeof WebSocketImpl === 'function'
@@ -209,10 +212,10 @@ export async function createBrowserOperatingRuntime({
         ...config,
         WebSocketImpl,
         clock: browserWindow,
-        onJarvisChange:jarvisRemote?.refresh,
+        onJarvisChange:jarvisRemote?.resume,
       }),
       onSignal: (reason) => syncController.signal(reason),
-      BroadcastChannelImpl: browserWindow?.BroadcastChannel || globalThis.BroadcastChannel,
+      BroadcastChannelImpl: tabs,
       clock: browserWindow,
     })
     : null;

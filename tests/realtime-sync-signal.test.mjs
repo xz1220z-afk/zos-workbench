@@ -120,3 +120,37 @@ test('stopping while the token request is pending prevents a late subscription',
   await start;
   assert.equal(signal.getStatus().phase, 'stopped');
 });
+
+for (const failure of ['construct', 'subscribe', 'send', 'close']) {
+  test('cross-tab ' + failure + ' failure does not interfere with realtime', async () => {
+    const timer = clock();
+    let pushes = 0, stops = 0, dbChange;
+    const received = [];
+    class RestrictedChannel {
+      constructor() { if (failure === 'construct') throw new Error('blocked'); }
+      set onmessage(value) { if (failure === 'subscribe') throw new Error('unsupported'); }
+      postMessage() {
+        pushes++;
+        if (failure === 'send') throw new Error('unavailable');
+      }
+      close() { if (failure === 'close') throw new Error('already closed'); }
+    }
+    const signal = createRealtimeSyncSignal({
+      userId: 'owner', getAccessToken: async () => 'test', BroadcastChannelImpl: RestrictedChannel,
+      clock: timer, onSignal: reason => received.push(reason),
+      channelFactory(options) {
+        dbChange = options.onChange;
+        return { start() { options.onStatus({ phase: 'connected' }); }, stop() { stops++; } };
+      },
+    });
+    await signal.start();
+    dbChange(); await timer.flush();
+    dbChange(); await timer.flush();
+    assert.deepEqual(received, ['realtime-signal', 'realtime-signal']);
+    if (failure === 'send') assert.equal(pushes, 1);
+    assert.equal(signal.getStatus().phase, 'connected');
+    signal.stop(); signal.stop();
+    assert.equal(stops, 1);
+    assert.equal(signal.getStatus().phase, 'stopped');
+  });
+}

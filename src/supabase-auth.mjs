@@ -67,6 +67,7 @@ export function createSupabaseAuth({ url, anonKey, fetchImpl = fetch }) {
       required(refreshToken, 'refreshToken');
       const response = await requestJson(fetchImpl, endpoint(url, '/auth/v1/token?grant_type=refresh_token'), {
         method: 'POST', headers, body: JSON.stringify({ refresh_token: refreshToken }),
+        signal: globalThis.AbortSignal?.timeout?.(15000),
       });
       return sessionFromResponse(response);
     },

@@ -53,6 +53,13 @@ function errorCode(error, fallback = 'authentication_invalid') {
   return SAFE_BLOCK_CODES.has(error?.code) ? error.code : fallback;
 }
 
+function temporaryNetworkFailure(error) {
+  if (SAFE_BLOCK_CODES.has(error?.code) || error?.code === 'owner_session_contract_invalid') return false;
+  if (error?.status) return [408, 429].includes(error.status) || error.status >= 500;
+  return ['NetworkError', 'TimeoutError', 'AbortError'].includes(error?.name)
+    || /^(?:network(?: error|error| failure| request failed)?|offline|failed to fetch|fetch failed|load failed|internet connection appears to be offline)\b/i.test(error?.message || '');
+}
+
 export function createAuthGate({
   auth,
   verifyOwner,
@@ -71,6 +78,24 @@ export function createAuthGate({
   const listeners = new Set();
   let currentSession = null;
   let renewal = null;
+  let retryOwner = null;
+  let pendingVerification = null;
+
+  function canRecheck() {
+    if (state.status !== 'blocked' || !retryOwner) return false;
+    const saved = parseStored(storage, AUTH_STORAGE_KEYS.session);
+    return Boolean(validSession(saved) && saved.userId === retryOwner);
+  }
+
+  function deferVerification(saved, reason, candidate = null) {
+    currentSession = null;
+    retryOwner = saved.userId;
+    // Refresh tokens rotate. Avoid reusing the old token after a network error
+    // between refresh and owner verification. Never persist an unverified result.
+    if (candidate) pendingVerification = { previous: saved.refreshToken, candidate };
+    return publish('blocked', { reason });
+  }
+
   let generation = 0;
   let persisted = false;
   let state = {
@@ -93,7 +118,14 @@ export function createAuthGate({
     return { ...state };
   }
 
+  function beginAuthentication() {
+    generation += 1;
+    retryOwner = pendingVerification = null;
+    publish('authenticating');
+  }
+
   function clearVerifiedSession() {
+    retryOwner = pendingVerification = null;
     generation += 1;
     renewal = null;
     currentSession = null;
@@ -102,18 +134,29 @@ export function createAuthGate({
     safeRemove(storage, AUTH_STORAGE_KEYS.lease);
   }
 
-  async function authorize(session, { email, rememberEmail = false } = {}) {
+  async function authorize(session, { email, rememberEmail = false, saved } = {}) {
     const expectedGeneration = generation;
     try {
       const result = await verifyOwner(session.accessToken);
       if (!result || result.state !== 'authorized') throw new Error('owner_session_contract_invalid');
     } catch (error) {
       if (generation !== expectedGeneration) return { ...state };
+      if (saved && temporaryNetworkFailure(error)) {
+        return deferVerification(saved, 'session_recheck_required', session);
+      }
       clearVerifiedSession();
       return publish('blocked', { reason: errorCode(error) });
     }
 
     if (generation !== expectedGeneration) return { ...state };
+    if (saved) {
+      const latest = parseStored(storage, AUTH_STORAGE_KEYS.session);
+      if (!validSession(latest) || latest.userId !== saved.userId || latest.refreshToken !== saved.refreshToken) {
+        pendingVerification = retryOwner = currentSession = null;
+        return publish('signed_out', { reason: 'session_expired' });
+      }
+    }
+    pendingVerification = retryOwner = null;
     currentSession = { ...session };
     safeWrite(storage, AUTH_STORAGE_KEYS.session, JSON.stringify(currentSession));
     persisted = readStored(storage, AUTH_STORAGE_KEYS.session) != null;
@@ -165,17 +208,28 @@ export function createAuthGate({
       }
       const adopted = validSession(latest) && latest.userId === previous.userId
         && latest.refreshToken !== previous.refreshToken;
+      const candidate = pendingVerification?.previous === previous.refreshToken
+        && pendingVerification?.candidate?.userId === previous.userId ? pendingVerification.candidate : null;
       const next = adopted && tokenExpiresAt(latest.accessToken) > now().getTime() + 60_000
-        ? latest : await auth.refreshSession(adopted ? latest.refreshToken : previous.refreshToken);
+        ? latest : !adopted && candidate ? candidate
+          : await auth.refreshSession(adopted ? latest.refreshToken : previous.refreshToken);
       if (!validSession(next) || next.userId !== previous.userId) throw new Error('session_revoked');
       if (generation !== expectedGeneration) throw new Error('authentication_required');
-      const result = await verifyOwner(next.accessToken);
+      let result;
+      try { result = await verifyOwner(next.accessToken); }
+      catch (error) {
+        if (persisted && generation === expectedGeneration && temporaryNetworkFailure(error)) {
+          pendingVerification = { previous: latest.refreshToken, candidate: next };
+        }
+        throw error;
+      }
       if (result?.state !== 'authorized') throw new Error('session_revoked');
       if (generation !== expectedGeneration) throw new Error('authentication_required');
       const stillStored = parseStored(storage, AUTH_STORAGE_KEYS.session);
       if (persisted && (!validSession(stillStored) || stillStored.userId !== previous.userId)) {
         throw new Error('session_revoked');
       }
+      pendingVerification = null;
       currentSession = { ...next };
       safeWrite(storage, AUTH_STORAGE_KEYS.session, JSON.stringify(currentSession));
       return next.accessToken;
@@ -191,6 +245,7 @@ export function createAuthGate({
       else {
         currentSession = null;
         generation += 1;
+        retryOwner = persisted && temporaryNetworkFailure(error) ? previous.userId : null;
       }
       publish(rejected ? 'signed_out' : 'blocked', { reason: rejected ? 'session_expired' : 'session_recheck_required' });
       throw new Error('authentication_required');
@@ -207,6 +262,7 @@ export function createAuthGate({
       return () => listeners.delete(listener);
     },
 
+    canRecheck,
     getAccessToken,
     getState() { return { ...state }; },
     getSession() { return currentSession ? { ...currentSession } : null; },
@@ -220,11 +276,14 @@ export function createAuthGate({
       }
 
       const expectedGeneration = generation;
-      const reachable = isOnline() || (checkConnection && await checkConnection());
+      retryOwner = null;
+      let reachable = isOnline();
+      if (!reachable && checkConnection) {
+        try { reachable = await checkConnection(); } catch { reachable = false; }
+      }
       if (generation !== expectedGeneration) return { ...state };
       if (!reachable) {
-        currentSession = null;
-        return publish('blocked', { reason: 'offline_verification_required' });
+        return deferVerification(saved, 'offline_verification_required');
       }
 
       try {
@@ -234,11 +293,17 @@ export function createAuthGate({
           if (!validSession(latest) || latest.userId !== saved.userId) {
             return publish('signed_out', { reason: 'session_expired' });
           }
+          const pending = pendingVerification;
+          if (pending && pending.previous === latest.refreshToken && pending.candidate.userId === latest.userId
+              && (tokenExpiresAt(pending.candidate.accessToken) ?? Infinity) > now().getTime()) {
+            return authorize(pending.candidate, { saved: latest });
+          }
+          pendingVerification = null;
           const refreshed = latest.refreshToken === saved.refreshToken
             ? await auth.refreshSession(saved.refreshToken) : latest;
           if (generation !== expectedGeneration) return { ...state };
           if (!validSession(refreshed) || refreshed.userId !== saved.userId) throw new Error('session_refresh_invalid');
-          return authorize(refreshed);
+          return authorize(refreshed, { saved: latest });
         });
       } catch (error) {
         if (generation !== expectedGeneration) return { ...state };
@@ -246,12 +311,13 @@ export function createAuthGate({
           clearVerifiedSession();
           return publish('signed_out', { reason: 'session_expired' });
         }
+        if (temporaryNetworkFailure(error)) return deferVerification(saved, 'session_recheck_required');
         return publish('blocked', { reason: 'session_recheck_required' });
       }
     },
 
     async signInWithPassword(email, password, rememberEmail = false) {
-      publish('authenticating');
+      beginAuthentication();
       try {
         const session = await auth.signInWithPassword(email, password);
         return await authorize(session, { email, rememberEmail });
@@ -262,7 +328,7 @@ export function createAuthGate({
     },
 
     async requestOtp(email) {
-      publish('authenticating');
+      beginAuthentication();
       try {
         await auth.requestOtp(email);
         return publish('signed_out', { reason: 'otp_sent' });
@@ -272,7 +338,7 @@ export function createAuthGate({
     },
 
     async verifyOtp(email, token, rememberEmail = false) {
-      publish('authenticating');
+      beginAuthentication();
       try {
         const session = await auth.verifyOtp(email, token);
         return await authorize(session, { email, rememberEmail });
@@ -283,7 +349,7 @@ export function createAuthGate({
     },
 
     async consumeMagicLink(fragment, email = '', rememberEmail = false) {
-      publish('authenticating');
+      beginAuthentication();
       try {
         const session = await auth.consumeMagicLink(fragment);
         return await authorize(session, { email, rememberEmail });

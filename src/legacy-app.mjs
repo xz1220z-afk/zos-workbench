@@ -1,11 +1,11 @@
-import { pageIdFromHash } from './app/router.mjs?v=2.12.5';
-import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.5';
-import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.5';
-import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.5';
+import { pageIdFromHash } from './app/router.mjs?v=2.12.6';
+import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.6';
+import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.6';
+import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.6';
 
-import { businessRecordRows } from './business-data-client.mjs?v=2.12.5';
-import { dateKey } from './app/calendar-range.mjs?v=2.12.5';
-import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.5';
+import { businessRecordRows } from './business-data-client.mjs?v=2.12.6';
+import { dateKey } from './app/calendar-range.mjs?v=2.12.6';
+import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
 
   function syncRequired(value, name) {
     if (!value) throw new Error(`${name} is required`);
@@ -117,7 +117,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.5';
 (function() {
   'use strict';
 
-  const APP_VERSION = '2.12.5';
+  const APP_VERSION = '2.12.6';
   const PUBLIC_APP_URL = new URL('.', window.location.href).href;
   const APP_RELEASE_DATE = '2026-08-17';
 
@@ -2420,35 +2420,33 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.5';
 
   // ==================== SERVICE WORKER ====================
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function() {
-      navigator.serviceWorker.register('sw.js')
+    const workers = navigator.serviceWorker;
+    let controlled = Boolean(workers.controller);
+    workers.addEventListener('controllerchange', function() {
+      if (controlled && workers.controller) toast('工作台已更新，保存当前操作后刷新即可使用新版');
+      controlled = Boolean(workers.controller);
+    });
+
+    function registerWorkbenchWorker() {
+      workers.register('sw.js', { updateViaCache: 'none' })
         .then(function(registration) {
-          console.log('Service Worker 注册成功:', registration.scope);
-
-          // 强制检查 SW 更新（每次页面加载时）
-          registration.update();
-
-          // 监听 SW 更新
-          registration.addEventListener('updatefound', function() {
-            const newWorker = registration.installing;
-            newWorker.addEventListener('statechange', function() {
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                // 检测到新版本，自动刷新页面
-                newWorker.postMessage({ type: 'skip-waiting' });
-              }
-            });
+          function checkWorkerUpdate() {
+            if (navigator.onLine !== false && !registration.installing) {
+              registration.update().catch(function() { /* 下次联网时重试 */ });
+            }
+          }
+          checkWorkerUpdate();
+          window.addEventListener('online', checkWorkerUpdate);
+          window.addEventListener('pageshow', function(event) {
+            if (event.persisted) checkWorkerUpdate();
           });
-
+          // 沿用原有的更新检查周期，不刷新正在使用的页面。
+          setInterval(checkWorkerUpdate, 30 * 60 * 1000);
         })
         .catch(function(err) { console.error('Service Worker 注册失败:', err); });
-
-      // 定期检查 SW 更新（每 30 分钟）
-      setInterval(function() {
-        navigator.serviceWorker.getRegistration().then(function(reg) {
-          if (reg) reg.update();
-        });
-      }, 30 * 60 * 1000);
-    });
+    }
+    if (document.readyState === 'complete') registerWorkbenchWorker();
+    else window.addEventListener('load', registerWorkbenchWorker, { once: true });
   }
 
   // ==================== INIT ====================

@@ -22,7 +22,9 @@ function clock() {
   return {
     setTimeout(callback) { timeouts.push(callback); return callback; },
     clearTimeout(callback) { timeouts = timeouts.filter((item) => item !== callback); },
-    setInterval(callback) { intervals.push(callback); return callback; },
+    setInterval(callback, delay) { assert.equal(delay, 25_000); intervals.push(callback); return callback; },
+    tick() { [...intervals].forEach(callback => callback()); },
+    pending() { return { interval: intervals[0], timeout: timeouts[0] }; },
     clearInterval(callback) { intervals = intervals.filter((item) => item !== callback); },
     flushTimeouts() { const work = timeouts; timeouts = []; work.forEach((callback) => callback()); },
     counts: () => ({ timeouts: timeouts.length, intervals: intervals.length }),
@@ -120,3 +122,78 @@ for (const event of ['phx_error','phx_close','system','phx_reply','error']) {
     assert.deepEqual(timer.counts(),{timeouts:0,intervals:0});
   });
 }
+
+function heartbeatHarness() {
+  const harness = socketHarness();
+  const timer = clock();
+  const states = [];
+  const channel = createSupabaseRealtimeChannelFactory({
+    url:'https://project.supabase.co', anonKey:'public', WebSocketImpl:harness.Socket, clock:timer,
+  })({ userId:'owner', filter:'user_id=eq.owner', accessToken:'test', onStatus:status=>states.push(status.phase) });
+  channel.start();
+  const first = harness.sockets[0];
+  const reply = (frame, status = 'ok') => first.emit('message', { data:JSON.stringify({
+    topic:frame.topic, event:'phx_reply', ref:frame.ref, payload:{status},
+  }) });
+  return { ...harness, timer, states, channel, first, reply };
+}
+
+test('only a matching successful phoenix reply acknowledges a heartbeat', () => {
+  const { first, reply, timer, channel, states } = heartbeatHarness();
+  first.open();
+  reply(first.sent[0]);
+  timer.tick();
+  const ping = first.sent.at(-1);
+  assert.equal(ping.event,'heartbeat');
+  assert.equal(ping.topic,'phoenix');
+  reply({ ...ping, ref:Number(ping.ref) });
+  timer.tick();
+  const next = first.sent.at(-1);
+  assert.notEqual(next.ref, ping.ref);
+  assert.equal(states.at(-1), 'connected');
+  reply(ping);
+  reply({ ...next, topic:first.sent[0].topic });
+  timer.tick();
+  assert.equal(first.readyState,3);
+  assert.equal(states.at(-1),'reconnecting');
+  assert.deepEqual(timer.counts(), {timeouts:1,intervals:0});
+  channel.stop();
+  assert.deepEqual(timer.counts(), {timeouts:0,intervals:0});
+});
+
+for (const kind of ['connecting', 'join unanswered', 'send throws', 'heartbeat rejected', 'silent socket']) {
+  test('one existing heartbeat detects ' + kind + ' and reconnects only once', () => {
+    const { first, reply, timer, channel, sockets } = heartbeatHarness();
+    if (kind !== 'connecting') first.open();
+    if (kind !== 'connecting' && kind !== 'join unanswered') reply(first.sent[0]);
+    if (kind === 'send throws') first.send = () => { throw new Error('broken pipe'); };
+    const oldTick = timer.pending().interval;
+    timer.tick();
+    if (kind === 'heartbeat rejected') reply(first.sent.at(-1), 'error');
+    if (kind === 'silent socket') timer.tick();
+    first.emit('close');
+    assert.deepEqual(timer.counts(), {timeouts:1,intervals:0});
+    assert.equal(first.readyState,3);
+    timer.flushTimeouts();
+    const current = sockets[1];
+    current.open();
+    oldTick();
+    assert.equal(current.sent.length,1);
+    assert.deepEqual(timer.counts(), {timeouts:0,intervals:1});
+    const lateTick = timer.pending().interval;
+    channel.stop(); lateTick();
+    assert.deepEqual(timer.counts(), {timeouts:0,intervals:0});
+  });
+}
+
+test('stale reconnect callbacks cannot replace a restarted socket', () => {
+  const { timer, channel, sockets } = heartbeatHarness();
+  timer.tick();
+  const stale = timer.pending().timeout;
+  channel.stop();
+  channel.start();
+  stale();
+  assert.equal(sockets.length,2);
+  assert.deepEqual(timer.counts(), {timeouts:0,intervals:1});
+  channel.stop();
+});

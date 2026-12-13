@@ -86,3 +86,82 @@ test('valid offline owner lease opens only the local read-only application mode'
   await controller.start();
   assert.deepEqual(received, { offlineReadOnly: true });
 });
+
+test('only retryable saved sessions resume on foreground events, with one owner check in flight', async () => {
+  const browser = new EventTarget();
+  const document = new EventTarget();
+  const appRoot = root();
+  let attempts = 0;
+  let finish;
+  let started = 0;
+  const controller = createAuthenticatedBootstrap({
+    gate: {
+      canRecheck: () => true,
+      bootstrap: async () => {
+        attempts += 1;
+        if (attempts === 1) return { status:'blocked',reason:'offline_verification_required' };
+        return new Promise(resolve => { finish = resolve; });
+      },
+    },
+    browser, document, appRoot, loginRoot: root(), renderLogin: () => {},
+    createApplication: () => ({ start: () => { started += 1; } }),
+  });
+  await controller.start();
+  document.visibilityState = 'hidden';
+  browser.dispatchEvent(new Event('online'));
+  assert.equal(attempts, 1);
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  for (const name of ['online', 'pageshow', 'focus']) browser.dispatchEvent(new Event(name));
+  assert.equal(attempts, 2);
+  assert.equal(started, 0);
+  assert.equal(appRoot.hidden, true);
+  finish({ status:'authorized', userId:'owner' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(started, 1);
+  assert.equal(appRoot.hidden, false);
+  browser.dispatchEvent(new Event('online'));
+  assert.equal(attempts, 2);
+});
+
+test('sign-out and removal invalidate late recovery and detach listeners', async () => {
+  for (const method of ['signOut', 'removeDevice']) {
+    const browser = new EventTarget();
+    let calls = 0;
+    let finish;
+    let starts = 0;
+    const appRoot = root();
+    const controller = createAuthenticatedBootstrap({
+      gate: {
+        canRecheck: () => true,
+        bootstrap: () => ++calls === 1 ? { status:'blocked' } : new Promise(resolve => { finish = resolve; }),
+        [method]: async () => ({ status:'signed_out' }),
+      },
+      browser, appRoot, loginRoot:root(), renderLogin:()=>{},
+      createApplication: () => { starts += 1; return {}; },
+    });
+    await controller.start();
+    browser.dispatchEvent(new Event('pageshow'));
+    await controller[method]();
+    finish({ status:'authorized' });
+    await new Promise(resolve => setImmediate(resolve));
+    browser.dispatchEvent(new Event('online'));
+    assert.equal(calls,2);
+    assert.equal(starts,0);
+    assert.equal(appRoot.hidden,true);
+  }
+});
+
+test('denial, missing session and non-retryable errors cannot restart automatically', async () => {
+  for (const reason of ['authorization_forbidden','session_missing','authentication_invalid','session_recheck_required']) {
+    let calls = 0;
+    const browser = new EventTarget();
+    const controller = createAuthenticatedBootstrap({
+      gate: { canRecheck:()=>false, bootstrap: async () => { calls++; return { status:'blocked',reason }; } },
+      browser, appRoot:root(), loginRoot:root(), renderLogin:()=>{}, createApplication:()=>assert.fail(),
+    });
+    await controller.start();
+    browser.dispatchEvent(new Event('focus'));
+    assert.equal(calls,1);
+  }
+});

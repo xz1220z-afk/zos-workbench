@@ -31,7 +31,7 @@ export function createOwnerSessionClient({ url, anonKey, fetchImpl = fetch } = {
     async verify(accessToken) {
       if (!accessToken) throw safeError('authentication_required');
       const response = await fetchImpl(endpoint(url), {
-        method: 'GET',
+        method: 'GET', cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(15000),
         headers: {
           apikey: anonKey,
           Authorization: `Bearer ${accessToken}`,
@@ -39,7 +39,7 @@ export function createOwnerSessionClient({ url, anonKey, fetchImpl = fetch } = {
       });
       let body = {};
       try { body = await response.json(); } catch { body = {}; }
-      if (!response.ok) throw safeError(body?.error);
+      if (!response.ok) throw Object.assign(safeError(body?.error), { status: response.status });
       if (
         !body
         || typeof body !== 'object'

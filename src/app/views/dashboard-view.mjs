@@ -1,8 +1,8 @@
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.5';
-import { formatCurrency, humanText } from '../value-utils.mjs?v=2.12.5';
-import { partitionDecisions } from '../decision-center.mjs?v=2.12.5';
-import { buildWorkHomepagePresence, homeDataUnverified } from '../homepage-presence.mjs?v=2.12.5';
-import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.12.5';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.6';
+import { formatCurrency, humanText } from '../value-utils.mjs?v=2.12.6';
+import { partitionDecisions } from '../decision-center.mjs?v=2.12.6';
+import { buildWorkHomepagePresence, homeDataUnverified } from '../homepage-presence.mjs?v=2.12.6';
+import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.12.6';
 
 export { VIEW_STATES };
 

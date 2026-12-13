@@ -54,3 +54,49 @@ test('offline event marks the last summary stale and cancels a late request; onl
   await new Promise(r=>setImmediate(r));
   assert.equal(f.count,2);assert.equal(f.results.at(-1),null);
 });
+
+test('an authenticated device attempts a read even if navigator says offline and wakes without an online event', async()=>{
+  const f=setup(); f.browser.navigator={onLine:false};
+  await f.reader.start();
+  assert.equal(f.count,1);
+  f.browser.dispatchEvent(new Event('offline'));
+  f.rev=2;
+  f.browser.dispatchEvent(new Event('pageshow'));
+  await new Promise(r=>setImmediate(r));
+  assert.equal(f.results.at(-1)?.revision,2);
+  f.reader.stop();
+});
+
+test('first read failure is visible and foreground resumes without manual import',async()=>{
+  const f=setup(); f.code=503; await f.reader.start();
+  assert.equal(f.results.at(-1)?.state,'unavailable');
+  f.code=200; f.browser.dispatchEvent(new Event('focus'));
+  await new Promise(r=>setImmediate(r));
+  assert.equal(f.results.at(-1)?.state,'synced');
+  f.reader.stop();
+});
+
+test('suspended request cannot pin the reader or overwrite a foreground result',async()=>{
+  const browser=new EventTarget(), doc=new EventTarget(),feeds=[];
+  let calls=0,release;
+  const response=revision=>({ok:true,json:async()=>[{revision,generated_at:new Date().toISOString(),items:[]}]});
+  const r=createJarvisRemote({owner:'owner',url:'https://example.invalid',anonKey:'anon',token:async()=>'test',
+    browser,document:doc,onFeed:f=>feeds.push(f),fetchImpl:async()=>++calls===1
+      ? new Promise(resolve=>{release=()=>resolve(response(1))}) : response(2)});
+  const first=r.start(); await new Promise(r=>setImmediate(r));
+  doc.visibilityState='hidden'; doc.dispatchEvent(new Event('visibilitychange'));
+  doc.visibilityState='visible'; doc.dispatchEvent(new Event('visibilitychange'));
+  await new Promise(r=>setImmediate(r));
+  assert.equal(feeds.at(-1)?.revision,2);
+  release();await first;assert.equal(feeds.length,1);
+  r.stop();
+});
+
+test('a missing owner token clears the last summary immediately',async()=>{
+  let token='test',reads=0; const feeds=[];
+  const reader=createJarvisRemote({owner:'owner',url:'https://example.invalid',anonKey:'anon',
+    token:async()=>token,onFeed:f=>feeds.push(f),fetchImpl:async()=>{reads++;return {ok:true,json:async()=>[
+      {revision:1,generated_at:new Date().toISOString(),items:[]}]}}});
+  await reader.start();token='';await reader.refresh();assert.equal(reads,1);assert.equal(feeds.at(-1),null);
+  reader.stop();
+});

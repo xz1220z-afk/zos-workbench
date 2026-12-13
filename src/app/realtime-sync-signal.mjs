@@ -9,7 +9,7 @@ export function createRealtimeSyncSignal({
   channelFactory,
   onSignal,
   onStatus = () => {},
-  BroadcastChannelImpl = globalThis.BroadcastChannel,
+  BroadcastChannelImpl,
   clock = globalThis,
   debounceMs = 120,
   instanceId = globalThis.crypto?.randomUUID?.() || `tab-${Date.now().toString(36)}`,
@@ -51,10 +51,18 @@ export function createRealtimeSyncSignal({
     }, debounceMs);
   }
 
+  function dropBroadcast() {
+    const old = broadcast;
+    broadcast = null;
+    try { if (old) old.onmessage = null; } catch { /* Optional cross-tab signal. */ }
+    try { old?.close?.(); } catch { /* Restricted browser context. */ }
+  }
+
   function databaseChange() {
     if (!started) return;
     schedule('realtime-signal');
-    broadcast?.postMessage?.({ type: 'zos-records-changed', source: instanceId });
+    try { broadcast?.postMessage?.({ type: 'zos-records-changed', source: instanceId }); }
+    catch { dropBroadcast(); }
   }
 
   function stop() {
@@ -65,9 +73,7 @@ export function createRealtimeSyncSignal({
     timer = null;
     channel?.stop?.();
     channel = null;
-    if (broadcast) broadcast.onmessage = null;
-    broadcast?.close?.();
-    broadcast = null;
+    dropBroadcast();
     currentToken = '';
     publish({ phase: 'stopped', safeCode: null });
   }
@@ -83,14 +89,18 @@ export function createRealtimeSyncSignal({
         if (!isCurrent()) return;
         if (!token) throw new Error('authentication_required');
         currentToken = token;
-        if (typeof BroadcastChannelImpl === 'function') {
-          broadcast = new BroadcastChannelImpl(`zos-records:${userId}`);
-          broadcast.onmessage = (event) => {
-            const message = event?.data;
-            if (!isCurrent() || message?.type !== 'zos-records-changed' || message.source === instanceId) return;
-            schedule('realtime-tab-signal');
-          };
-        }
+        try {
+          const TabChannel = BroadcastChannelImpl === undefined ? globalThis.BroadcastChannel : BroadcastChannelImpl;
+          if (typeof TabChannel === 'function') {
+            const tab = new TabChannel(`zos-records:${userId}`);
+            broadcast = tab;
+            tab.onmessage = (event) => {
+              const message = event?.data;
+              if (!isCurrent() || broadcast !== tab || message?.type !== 'zos-records-changed' || message.source === instanceId) return;
+              schedule('realtime-tab-signal');
+            };
+          }
+        } catch { dropBroadcast(); }
         channel = channelFactory({
           userId,
           filter: `user_id=eq.${userId}`,

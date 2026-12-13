@@ -1,12 +1,12 @@
-import { dateKey } from './calendar-range.mjs?v=2.12.5';
-import { detectRisks } from '../risk-detector.mjs?v=2.12.5';
-import { reconcileDecisions } from './decision-center.mjs?v=2.12.5';
+import { dateKey } from './calendar-range.mjs?v=2.12.6';
+import { detectRisks } from '../risk-detector.mjs?v=2.12.6';
+import { reconcileDecisions } from './decision-center.mjs?v=2.12.6';
 import {
   METRIC_CATALOG, actualMetrics, buildDailySnapshots, calculateGap, validateTarget,
-} from './targets.mjs?v=2.12.5';
-import { classifySourceHealth } from './source-health.mjs?v=2.12.5';
-import { generateCeoBrief, shouldGenerateBrief } from './daily-brief.mjs?v=2.12.5';
-import { humanText } from './value-utils.mjs?v=2.12.5';
+} from './targets.mjs?v=2.12.6';
+import { classifySourceHealth } from './source-health.mjs?v=2.12.6';
+import { generateCeoBrief, shouldGenerateBrief } from './daily-brief.mjs?v=2.12.6';
+import { humanText } from './value-utils.mjs?v=2.12.6';
 
 function required(value, name) {
   if (!value) throw new Error(`${name} is required`);

@@ -1,4 +1,4 @@
-import { escapeHtml } from './view-utils.mjs?v=2.12.5';
+import { escapeHtml } from './view-utils.mjs?v=2.12.6';
 
 function clock(seconds) {
   const value = Math.max(0, Number(seconds) || 0);

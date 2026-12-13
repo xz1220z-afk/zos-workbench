@@ -1,4 +1,4 @@
-import { escapeHtml } from './view-utils.mjs?v=2.12.5';
+import { escapeHtml } from './view-utils.mjs?v=2.12.6';
 
 const GROUPS = [
   ['overdue', '已逾期'], ['allDay', '全天'], ['morning', '上午'],
