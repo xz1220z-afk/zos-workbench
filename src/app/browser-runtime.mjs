@@ -1,14 +1,15 @@
-import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.3';
-import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.3';
-import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.3';
-import { createOperatingLoop } from './operating-loop.mjs?v=2.12.3';
-import { createSyncController } from './sync-controller.mjs?v=2.12.3';
-import { createPushClient } from './push-notifications.mjs?v=2.12.3';
-import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.3';
-import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.3';
-import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.3';
-import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.3';
-import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.3';
+import { createJarvisRemote } from './jarvis-remote.mjs?v=2.12.4';
+import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.4';
+import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.4';
+import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.4';
+import { createOperatingLoop } from './operating-loop.mjs?v=2.12.4';
+import { createSyncController } from './sync-controller.mjs?v=2.12.4';
+import { createPushClient } from './push-notifications.mjs?v=2.12.4';
+import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.4';
+import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.4';
+import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.4';
+import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.4';
+import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.4';
 
 export const BROWSER_SUPABASE_CONFIG = Object.freeze({
   url: 'https://dtwvyramgbwtlyhmkhkd.supabase.co',
@@ -126,7 +127,7 @@ async function saveKnowledgeContext(fetchImpl, config, token, index) {
 
 export async function createBrowserOperatingRuntime({
   storage, store, deviceId, now = () => new Date().toISOString(), fetchImpl = globalThis.fetch,
-  eventTarget = globalThis, document = globalThis.document, ownerAccessToken, ownerUserId, isOnline, onSyncStatus = () => {}, onSyncConflict = () => {},
+  eventTarget = globalThis, document = globalThis.document, ownerAccessToken, ownerUserId, isOnline, onJarvisFeed, onSyncStatus = () => {}, onSyncConflict = () => {},
 } = {}) {
   if (!storage || !store || typeof fetchImpl !== 'function') return null;
   const config = { ...BROWSER_SUPABASE_CONFIG, ...readJson(storage, 'zos_supabase_config') };
@@ -197,6 +198,9 @@ export async function createBrowserOperatingRuntime({
   });
   const browserWindow = document?.defaultView || eventTarget || globalThis;
   const WebSocketImpl = browserWindow?.WebSocket || globalThis.WebSocket;
+  const jarvisRemote = ownerAccessToken && config.url === BROWSER_SUPABASE_CONFIG.url
+    ? createJarvisRemote({ owner:ownerUserId, url:config.url, anonKey:config.anonKey, token:getAccessToken,
+        fetchImpl,browser:browserWindow,document,onFeed:onJarvisFeed }) : null;
   realtimeSignal = typeof WebSocketImpl === 'function'
     ? createRealtimeSyncSignal({
       userId: session.userId,
@@ -205,6 +209,7 @@ export async function createBrowserOperatingRuntime({
         ...config,
         WebSocketImpl,
         clock: browserWindow,
+        onJarvisChange:jarvisRemote?.refresh,
       }),
       onSignal: (reason) => syncController.signal(reason),
       BroadcastChannelImpl: browserWindow?.BroadcastChannel || globalThis.BroadcastChannel,
@@ -213,7 +218,7 @@ export async function createBrowserOperatingRuntime({
     : null;
 
   return {
-    operatingLoop, syncController, realtimeSignal, session,
+    operatingLoop, syncController, realtimeSignal, jarvisRemote, session,
     pushClient: createPushClient({ ...config, getAccessToken, fetchImpl }),
     loadIntelligence: async (options) => loadIntelligenceRows(fetchImpl, config, await getAccessToken(), options),
     loadExternalCalendar: async (options) => loadExternalCalendar(fetchImpl, config, await getAccessToken(), options),

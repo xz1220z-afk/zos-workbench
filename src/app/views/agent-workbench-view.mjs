@@ -1,5 +1,6 @@
-import { AGENT_OS_CATEGORIES } from '../agent-os-center.mjs?v=2.12.3';
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.3';
+import { renderJarvisRemote } from '../jarvis-remote-view.mjs?v=2.12.4';
+import { AGENT_OS_CATEGORIES } from '../agent-os-center.mjs?v=2.12.4';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.4';
 
 const FILTERS = Object.freeze([
   ['all', '全部可见'], ['shared', '总控与共享中台'], ['wanjia', '万嘉网络'],
@@ -144,6 +145,7 @@ export function render(container, viewModel = {}) {
   const knowledge = viewModel.knowledgeContext || { state: 'unknown', count: 0 };
   const knowledgeLabel = knowledge.state === 'ready' ? `已授权 ${Number(knowledge.count) || 0} 条知识摘要` : knowledge.state === 'uploading' ? '知识摘要导入中…' : '未导入知识摘要';
   container.innerHTML = `<section class="agent-hero"><div><span class="growth-kicker">AGENT OS · CONTROLLED INVOCATION</span><h2>Agent OS 管理与调用中心</h2><p>沿用现有 Agent 工作台和任务入口，动态读取 Agent 身份卡。默认只做扫描、索引、展示、分析与草稿；所有写入和外部动作继续等待确认。</p></div><div class="agent-boundary"><span>默认能力</span><strong>只读分析与草稿</strong><small>不修改 Vault · 不写飞书 · 不自动外发</small>${syncControl}<button class="v13-action" data-agent-index-import>导入最新只读索引</button><button class="v13-action" data-knowledge-context-import ${knowledge.state === 'uploading' ? 'disabled' : ''}>${escapeHtml(knowledgeLabel)}</button></div></section>
+  ${renderJarvisRemote(viewModel.jarvisRemote)}
   ${officePanel(viewModel)}
   ${capabilityPanel(viewModel.capabilityRegistry || [])}
   ${patrolPanel(viewModel)}

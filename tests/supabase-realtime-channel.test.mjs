@@ -87,3 +87,36 @@ test('unexpected disconnect reconnects once while stop prevents stale reconnects
   timer.flushTimeouts();
   assert.equal(harness.sockets.length, 2);
 });
+
+for (const event of ['phx_error','phx_close','system','phx_reply','error']) {
+  test('realtime reconnects exactly once after ' + event + ' failure and catches up both owner channels', () => {
+    const harness=socketHarness(), timer=clock();
+    let summaries=0, ordinary=0;
+    const filter='user_id=eq.owner';
+    const channel=createSupabaseRealtimeChannelFactory({
+      url:'https://project.supabase.co',anonKey:'test',WebSocketImpl:harness.Socket,clock:timer,
+      onJarvisChange:()=>summaries++,
+    })({userId:'owner',filter,accessToken:'test-only',onChange:()=>ordinary++});
+    channel.start();
+    const first=harness.sockets[0];first.open();
+    const {topic,ref}=first.sent[0];
+    const send=(socket,event,payload,ref)=>socket.emit('message',{data:JSON.stringify({topic,event,payload,ref})});
+    send(first,'system',{status:'ok'},ref);
+    assert.equal(timer.counts().timeouts,0);
+    if(event==='error') first.emit('error');
+    else send(first,event,{status:'error'},ref);
+    first.emit('close');
+    assert.deepEqual(timer.counts(),{timeouts:1,intervals:0});
+    timer.flushTimeouts();
+    const next=harness.sockets[1];next.open();
+    const join=next.sent[0];
+    assert.deepEqual(join.payload.config.postgres_changes.map(c=>[c.table,c.filter]),
+      [['zos_records',filter],['zos_jarvis_live',filter]]);
+    send(next,'phx_reply',{status:'ok'},join.ref);
+    send(next,'postgres_changes',{data:{table:'zos_jarvis_live',type:'UPDATE'}});
+    send(next,'postgres_changes',{data:{table:'zos_records',type:'UPDATE'}});
+    assert.equal(summaries,2);assert.equal(ordinary,1);
+    channel.stop();
+    assert.deepEqual(timer.counts(),{timeouts:0,intervals:0});
+  });
+}

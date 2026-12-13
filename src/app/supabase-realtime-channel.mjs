@@ -16,6 +16,7 @@ export function createSupabaseRealtimeChannelFactory({
   anonKey,
   WebSocketImpl = globalThis.WebSocket,
   clock = globalThis,
+  onJarvisChange,
   reconnectDelays = [1_000, 3_000, 10_000, 30_000],
 } = {}) {
   required(url, 'url');
@@ -64,13 +65,26 @@ export function createSupabaseRealtimeChannelFactory({
       const current = new WebSocketImpl(socketUrl(url, anonKey));
       socket = current;
       let joinRef;
+      function reconnectChannel(safeCode) {
+        if (stopped || socket !== current) return;
+        socket = null;
+        clearTimers();
+        if (safeCode) {
+          onStatus({ phase: 'attention', safeCode });
+          try { current.close(1000, 'resubscribe'); } catch { /* Already closed. */ }
+        }
+        scheduleReconnect();
+      }
       current.addEventListener('open', () => {
         if (stopped || socket !== current) return;
         joinRef = send('phx_join', {
           config: {
             broadcast: { ack: false, self: false },
             presence: { enabled: false },
-            postgres_changes: [{ event: '*', schema: 'public', table: 'zos_records', filter }],
+            postgres_changes: [
+              { event: '*', schema: 'public', table: 'zos_records', filter },
+              ...(onJarvisChange ? [{ event:'*',schema:'public',table:'zos_jarvis_live',filter }] : []),
+            ],
           },
           access_token: token,
         });
@@ -81,29 +95,28 @@ export function createSupabaseRealtimeChannelFactory({
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
         if (message?.topic !== topic) return;
+        if (message.event === 'phx_error' || message.event === 'phx_close'
+            || (message.event === 'system' && message.payload?.status === 'error')) {
+          reconnectChannel('realtime_subscription_failed');
+          return;
+        }
         if (message.event === 'phx_reply' && String(message.ref) === joinRef) {
           if (message.payload?.status === 'ok') {
             reconnectAttempt = 0;
             onStatus({ phase: 'connected', safeCode: null });
+            onJarvisChange?.();
           } else {
-            onStatus({ phase: 'attention', safeCode: 'realtime_subscription_failed' });
+            reconnectChannel('realtime_subscription_failed');
           }
           return;
         }
         if (message.event !== 'postgres_changes') return;
+        if (message.payload?.data?.table === 'zos_jarvis_live') { onJarvisChange?.(); return; }
         const eventType = String(message?.payload?.data?.type || message?.payload?.type || 'CHANGE').toUpperCase();
         onChange({ eventType });
       });
-      current.addEventListener('error', () => {
-        if (!stopped && socket === current) onStatus({ phase: 'attention', safeCode: 'realtime_connection_failed' });
-      });
-      current.addEventListener('close', () => {
-        if (socket !== current) return;
-        if (heartbeat) clock.clearInterval?.(heartbeat);
-        heartbeat = null;
-        socket = null;
-        scheduleReconnect();
-      });
+      current.addEventListener('error', () => reconnectChannel('realtime_connection_failed'));
+      current.addEventListener('close', () => reconnectChannel());
     }
 
     return {

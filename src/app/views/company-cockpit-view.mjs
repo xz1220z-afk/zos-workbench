@@ -1,5 +1,5 @@
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.3';
-import { formatCurrency } from '../value-utils.mjs?v=2.12.3';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.4';
+import { formatCurrency } from '../value-utils.mjs?v=2.12.4';
 
 function valueOf(item) {
   if (!item.available) return '—';
