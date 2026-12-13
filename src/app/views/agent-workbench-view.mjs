@@ -1,5 +1,5 @@
-import { AGENT_OS_CATEGORIES } from '../agent-os-center.mjs?v=2.12.2';
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.2';
+import { AGENT_OS_CATEGORIES } from '../agent-os-center.mjs?v=2.12.3';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.3';
 
 const FILTERS = Object.freeze([
   ['all', '全部可见'], ['shared', '总控与共享中台'], ['wanjia', '万嘉网络'],
@@ -136,10 +136,14 @@ export function render(container, viewModel = {}) {
   const hasIndex = Boolean(viewModel.agentOsIndex);
   const agents = viewModel.agentOsAgents || [];
   const directory = viewModel.mobileAgentDirectory || [];
+  const live = viewModel.jarvisLive;
+  const syncControl = live ? `<div class="agent-live"><small role="status">${escapeHtml(live.message)}</small>
+    ${live.state === 'watching' ? '' : '<button class="v13-action v13-action-primary" data-jarvis-live="connect">连接 Mini 实时同步</button>'}
+    ${live.state === 'idle' ? '' : '<button class="v13-action" data-jarvis-live="disconnect">断开同步</button>'}</div>` : '';
   const sourceMessage = viewModel.agentOsImportMessage || '工作台只保存身份卡路径、哈希、更新时间与关联关系，不复制 Vault 正文。';
   const knowledge = viewModel.knowledgeContext || { state: 'unknown', count: 0 };
   const knowledgeLabel = knowledge.state === 'ready' ? `已授权 ${Number(knowledge.count) || 0} 条知识摘要` : knowledge.state === 'uploading' ? '知识摘要导入中…' : '未导入知识摘要';
-  container.innerHTML = `<section class="agent-hero"><div><span class="growth-kicker">AGENT OS · CONTROLLED INVOCATION</span><h2>Agent OS 管理与调用中心</h2><p>沿用现有 Agent 工作台和任务入口，动态读取 Agent 身份卡。默认只做扫描、索引、展示、分析与草稿；所有写入和外部动作继续等待确认。</p></div><div class="agent-boundary"><span>默认能力</span><strong>只读分析与草稿</strong><small>不修改 Vault · 不写飞书 · 不自动外发</small><button class="v13-action" data-agent-index-import>导入最新只读索引</button><button class="v13-action" data-knowledge-context-import ${knowledge.state === 'uploading' ? 'disabled' : ''}>${escapeHtml(knowledgeLabel)}</button></div></section>
+  container.innerHTML = `<section class="agent-hero"><div><span class="growth-kicker">AGENT OS · CONTROLLED INVOCATION</span><h2>Agent OS 管理与调用中心</h2><p>沿用现有 Agent 工作台和任务入口，动态读取 Agent 身份卡。默认只做扫描、索引、展示、分析与草稿；所有写入和外部动作继续等待确认。</p></div><div class="agent-boundary"><span>默认能力</span><strong>只读分析与草稿</strong><small>不修改 Vault · 不写飞书 · 不自动外发</small>${syncControl}<button class="v13-action" data-agent-index-import>导入最新只读索引</button><button class="v13-action" data-knowledge-context-import ${knowledge.state === 'uploading' ? 'disabled' : ''}>${escapeHtml(knowledgeLabel)}</button></div></section>
   ${officePanel(viewModel)}
   ${capabilityPanel(viewModel.capabilityRegistry || [])}
   ${patrolPanel(viewModel)}

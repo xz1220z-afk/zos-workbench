@@ -1,8 +1,8 @@
-import { buildWorkHomepagePresence, homeDataUnverified } from '../homepage-presence.mjs?v=2.12.2';
-import { escapeHtml } from './view-utils.mjs?v=2.12.2';
-import { partitionDecisions } from '../decision-center.mjs?v=2.12.2';
-import { humanText } from '../value-utils.mjs?v=2.12.2';
-import { buildMobileDashboard } from '../mobile-dashboard.mjs?v=2.12.2';
+import { buildWorkHomepagePresence, homeDataUnverified } from '../homepage-presence.mjs?v=2.12.3';
+import { escapeHtml } from './view-utils.mjs?v=2.12.3';
+import { partitionDecisions } from '../decision-center.mjs?v=2.12.3';
+import { humanText } from '../value-utils.mjs?v=2.12.3';
+import { buildMobileDashboard } from '../mobile-dashboard.mjs?v=2.12.3';
 
 function count(items) { return Array.isArray(items) ? items.length : 0; }
 

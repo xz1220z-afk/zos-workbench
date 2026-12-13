@@ -1,5 +1,5 @@
-import { calendarVisibleRange } from './calendar-range.mjs?v=2.12.2';
-import { expandRecurringEvents } from './calendar-recurrence.mjs?v=2.12.2';
+import { calendarVisibleRange } from './calendar-range.mjs?v=2.12.3';
+import { expandRecurringEvents } from './calendar-recurrence.mjs?v=2.12.3';
 
 function iso(value) {
   if (!value) return null;
