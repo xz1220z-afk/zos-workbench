@@ -1,0 +1,31 @@
+.page .live-coverage {
+  border-top: 1px solid var(--cc-border); padding-top: 10px; margin-top: 15px; line-height: 1.55;
+}
+.page .live-coverage > div, .page .live-coverage li {
+  display: flex; gap: 6px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+}
+.page .live-coverage > div button { min-height: 44px; padding: 6px 0; color: var(--cc-accent-gold); font-size: .875rem }
+.page .live-coverage p { margin: 3px 0; color: var(--cc-text-muted); font-size: .875rem }
+.page .live-coverage strong { font-size: .95rem; font-weight: 550 }
+.page .live-incidents summary { min-height: 44px; padding-block: 10px }
+.page .live-incidents summary span { margin-left: 12px; color: var(--cc-text-muted); font-size: .8rem }
+.page .live-coverage li { list-style: none; padding-block: 10px; border-top: 1px solid var(--cc-border) }
+.page .live-coverage li > div { min-width: 0; flex: 1 1 210px }
+.page :is([data-live-item],#live-panel) { scroll-margin-block-start: max(18px,env(safe-area-inset-top)) }
+.page [data-live-item]:focus { outline: 1px solid #e9c88585; outline-offset: -2px; border-radius: 10px }
+#page-dashboard .studio-status[data-studio-jump="live-panel"] small { white-space: normal; overflow-wrap: anywhere }
+@media(max-width:767px) {
+  .page .live-coverage li { align-items: flex-start; flex-direction: column; gap: 0 }
+  .page .live-coverage li > div { flex: none }
+  .page .live-incidents summary span { display: block; margin-left: 16px }
+  .page .live-coverage li button { align-self: flex-end }
+  .page .live-coverage > div { gap: 4px }
+  .page .live-coverage p { font-size: .8125rem }
+  #page-dashboard .studio-status[data-studio-jump="live-panel"] small { text-wrap: balance }
+}
+
+.page .live-panel .live-hint { margin: 0 0 8px; padding: 8px 0; color: var(--cc-text-muted); font-size: .875rem; line-height:1.6 }
+.page .live-coverage .live-proof { border-top: 1px solid var(--cc-border); margin-top: 6px; padding-block: 4px }
+.page .live-coverage .live-proof p { flex: 1 1 230px }
+.page .live-coverage .live-proof button { margin-left: auto }
+.page .live-panel .live-task small { line-height: 1.55; margin-top: 3px }

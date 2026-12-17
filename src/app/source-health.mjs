@@ -24,20 +24,22 @@ export function classifySourceHealth(sample = {}, options = {}) {
   const lastSuccessAt = safeText(sample.lastSuccessAt);
   const lastSuccessTime = lastSuccessAt ? new Date(lastSuccessAt).getTime() : Number.NaN;
   const nowTime = new Date(now).getTime();
+  const plausible = Number.isFinite(lastSuccessTime) && Number.isFinite(nowTime) && lastSuccessTime <= nowTime + 2000;
 
   let state = 'pending';
   if (sample.conflict === true || sample.state === 'conflict') state = 'conflict';
   else if (sample.requiresConfirmation === true || sample.state === 'confirm') state = 'confirm';
   else if (sample.failed === true || sample.state === 'failed') state = 'failed';
-  else if (lastSuccessAt && Number.isFinite(lastSuccessTime) && Number.isFinite(nowTime)) {
-    state = nowTime - lastSuccessTime > staleAfterMs ? 'stale' : 'synced';
+  else if (sample.state === 'stale' || sample.state === 'pending') state = sample.state;
+  else if (plausible) {
+    state = nowTime - lastSuccessTime >= staleAfterMs ? 'stale' : 'synced';
   }
 
   return {
     source: safeText(sample.source),
     state,
     recordCount: safeCount(sample.recordCount),
-    lastSuccessAt: Number.isFinite(lastSuccessTime) ? lastSuccessAt : null,
+    lastSuccessAt: plausible ? lastSuccessAt : null,
     safeCode: safeText(sample.safeCode),
     checkedAt: now,
   };

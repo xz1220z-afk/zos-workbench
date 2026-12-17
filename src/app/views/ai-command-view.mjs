@@ -1,5 +1,5 @@
-import { escapeHtml } from './view-utils.mjs?v=2.12.6';
-import { safeAiErrorMessage } from '../ai-error-messages.mjs?v=2.12.6';
+import { escapeHtml } from './view-utils.mjs?v=2.12.7';
+import { safeAiErrorMessage } from '../ai-error-messages.mjs?v=2.12.7';
 
 const SCOPES = Object.freeze([
   ['auto', '自动'], ['wanjia', '万嘉'], ['huahuo', '花火'], ['lingli', '玲丽'],

@@ -6,8 +6,9 @@
 //
 // `asOf` is injectable so tests are deterministic.
 
-import { WANJIA_DONE_STAGES } from './wanjia-data.mjs?v=2.12.6';
-import { HUAHUO_DONE_STAGES } from './huahuo-data.mjs?v=2.12.6';
+import { WANJIA_DONE_STAGES } from './wanjia-data.mjs?v=2.12.7';
+import { HUAHUO_DONE_STAGES } from './huahuo-data.mjs?v=2.12.7';
+import { excludedHuahuoProject } from './app/source-evidence.mjs?v=2.12.7';
 
 export const DEFAULT_STALE_DAYS = 7;
 export const DEFAULT_STUCK_DAYS = 14;
@@ -28,6 +29,11 @@ export function daysSince(isoDate, asOf = new Date()) {
 
 // A record is "done" when its stage/status is a terminal state.
 export function isDone(record, kind) {
+  if (kind === 'huahuo') {
+    if (excludedHuahuoProject(record)) return true;
+    // A completed shoot can still have an explicitly outstanding invoice.
+    if (record.statusEvidence === 'source' && isRevenuePending(record, kind)) return false;
+  }
   const done = DONE_STAGES[kind] || [];
   const stage = record.stage || record.status || '';
   return done.includes(stage);
@@ -37,7 +43,7 @@ export function isDone(record, kind) {
 export function hasUnfinished(record, kind) {
   if (kind === 'wanjia') return !!(record.nextAction && !/^(无|完成|结束|暂无)/.test(String(record.nextAction).trim()));
   if (kind === 'huahuo') {
-    return record.deliveryStatus === '待交付' || record.deliveryStatus === '交付中' || record.revenueStatus === '待回款';
+    return !record.statusUnverified && (['待交付', '交付中'].includes(record.deliveryStatus) || isRevenuePending(record, kind));
   }
   if (kind === 'project') return ['进行中', '已延期', '风险'].includes(record.status);
   return false;
@@ -54,7 +60,7 @@ export function isHighRisk(record, kind) {
 // Receivables still pending.
 export function isRevenuePending(record, kind) {
   if (kind === 'wanjia') return record.revenueStatus === '待收款';
-  if (kind === 'huahuo') return record.revenueStatus === '待回款';
+  if (kind === 'huahuo') return !record.statusUnverified && ['待回款', '待收款', '未收款'].includes(record.revenueStatus);
   return false;
 }
 
@@ -76,10 +82,9 @@ export function detectRisks(records = [], kind, options = {}) {
     .filter((r) => !isDone(r, kind))
     .map((r) => {
       const reasons = [];
-      const hasUsableTimestamp = typeof r.updatedAt === 'string'
-        && r.updatedAt.trim() !== ''
-        && !Number.isNaN(new Date(r.updatedAt).getTime());
-      const since = hasUsableTimestamp ? daysSince(r.updatedAt, asOf) : null;
+      // The old indexes used the Unix epoch as a missing value.
+      const updated = typeof r.updatedAt === 'string' ? Date.parse(r.updatedAt) : NaN;
+      const since = Number.isFinite(updated) && updated !== 0 ? daysSince(updated, asOf) : null;
 
       // Rule 1 + 2: no update for > staleDays, and stage has stalled.
       if (since != null && since > staleDays) {
@@ -98,7 +103,8 @@ export function detectRisks(records = [], kind, options = {}) {
       }
       // Rule 3: unfinished work remains.
       if (hasUnfinished(r, kind)) {
-        reasons.push({ code: 'unfinished', label: '存在未完成动作 / 交付 / 任务', severity: 'medium' });
+        const paymentOnly = kind === 'huahuo' && !['待交付', '交付中'].includes(r.deliveryStatus);
+        reasons.push({ code: 'unfinished', label: paymentOnly ? '项目款项待核对' : '存在未完成动作 / 交付 / 任务', severity: 'medium' });
       }
       // Built-in high-risk marker.
       if (isHighRisk(r, kind)) {

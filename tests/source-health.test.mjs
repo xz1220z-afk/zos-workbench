@@ -43,3 +43,12 @@ test('approval confirmation and sync conflicts take precedence over freshness', 
     now: '2026-08-02T12:00:00.000Z',
   }).state, 'conflict');
 });
+
+test('fresh timestamps do not override explicit source state and implausible dates cannot prove success', () => {
+  const opts={now:'2026-12-17T10:00:00Z',staleAfterMs:60_000};
+  for (const state of ['pending','stale']) {
+    assert.equal(classifySourceHealth({state,lastSuccessAt:'2026-12-17T09:59:58Z'},opts).state,state);
+  }
+  assert.equal(classifySourceHealth({lastSuccessAt:'2026-12-17T09:59:00Z'},opts).state,'stale');
+  assert.equal(classifySourceHealth({lastSuccessAt:'2026-12-18T09:59:00Z'},opts).state,'pending');
+});

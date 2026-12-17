@@ -1,5 +1,8 @@
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.6';
-import { isSensitiveFieldName } from '../sensitive-fields.mjs?v=2.12.6';
+import { renderAlerts } from '../studio-alerts.mjs?v=2.12.7';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.7';
+import { formatBeijingReadTime } from '../value-utils.mjs?v=2.12.7';
+import { homeAppearsOffline } from '../homepage-presence.mjs?v=2.12.7';
+import { isSensitiveFieldName } from '../sensitive-fields.mjs?v=2.12.7';
 
 export { VIEW_STATES };
 
@@ -13,7 +16,18 @@ const NOTIFICATION_LABELS = {
   denied: '通知已关闭', unsupported: '此设备不支持', default: '提醒未开启',
 };
 const SCHEDULE_LABELS = {
-  synced: '排程已同步', disabled: '排程未开启', pending: '等待同步', error: '排程异常',
+  synced: '排程已同步', disabled: '排程未开启', pending: '等待同步',
+  syncing: '排程同步中', permission_required: '等待设备授权', pending_configuration: '等待云端配置',
+  schedule_failed: '排程异常', error: '排程异常',
+};
+
+const SOURCE_NAMES = {
+  wanjia: '万嘉 ERP', huahuo: '花火 ERP', lingli: '玲丽 ERP', projects: '企业项目',
+  brain: '企业大脑', intelligence: '行业情报', calendar: '日历', sync: '跨端同步', feishu_write: '飞书写入',
+};
+const SOURCE_STATES = {
+  synced: '已读取', stale: '待刷新', pending: '等待首次读取',
+  confirm: '待确认', conflict: '待处理冲突', failed: '读取失败',
 };
 
 function safeJson(value) {
@@ -67,10 +81,10 @@ export function render(container, viewModel = {}) {
   const scheduleLabel = SCHEDULE_LABELS[viewModel.reminderScheduleState] || '排程未开启';
   const summary = automatic.phase === 'partial'
     ? `部分失败 ${automatic.failed?.length || 0} 个来源`
-    : automatic.phase === 'refreshing' ? '后台更新中' : viewModel.online === false || automatic.phase === 'offline' ? '离线使用缓存' : automatic.phase === 'stale' ? '数据已过期' : automatic.lastSuccessAt ? '自动更新已开启' : '等待首次完整刷新';
+    : automatic.phase === 'refreshing' ? '后台更新中' : homeAppearsOffline(viewModel) ? '离线使用缓存' : automatic.phase === 'stale' ? '数据已过期' : automatic.lastSuccessAt ? '自动更新已开启' : '等待首次完整刷新';
 
-  container.innerHTML = `<section class="v111-sync-center">
-    <article class="v13-panel v111-sync-hero">
+  container.innerHTML = `${renderAlerts(viewModel, viewModel.alertFilter)}<section class="v111-sync-center">
+    <article class="v13-panel v111-sync-hero" id="studio-sync" tabindex="-1">
       <div class="v13-row"><div><span class="v111-kicker">SYNC RELIABILITY</span><h3>同步中心</h3><p>查看跨端任务与自建日程的同步状态。各业务来源的更新时间见下方。</p></div><span class="v13-chip">${escapeHtml(reliability.label || '等待首次同步')}</span></div>
       <div class="v111-metric-grid">
         <div><span>当前设备</span><strong>${escapeHtml(reliability.deviceId || '当前设备')}</strong></div>
@@ -86,9 +100,9 @@ export function render(container, viewModel = {}) {
 
     ${conflicts.map(renderConflict).join('')}
 
-    <div class="v111-reliability-grid">
+    <div class="v111-reliability-grid" id="studio-reminders" tabindex="-1">
       <article class="v13-panel"><div class="v13-row"><h3>提醒自检</h3><span class="v13-chip">${escapeHtml(notificationLabel)}</span></div>
-        <p>权限、设备订阅与云端排程：${escapeHtml(scheduleLabel)} · ${displayValue(viewModel.reminderScheduleCount, '0')} 条</p>
+        <p>权限、设备订阅与云端排程：${escapeHtml(scheduleLabel)} · ${displayValue(viewModel.reminderScheduleCount, '待核验')} 条</p>
         ${viewModel.notificationState === 'enabled' ? '<button class="v13-action" data-reminder-test>发送测试提醒</button>' : '<button class="v13-action" data-enable-reminders>开启通知并自检</button>'}
         <p class="v111-muted">${escapeHtml(viewModel.reminderTestState === 'sent' ? '测试提醒已发送到当前启用设备' : viewModel.reminderTestState === 'failed' ? '测试失败，请先开启通知' : '不会包含任务正文或私人标题')}</p>
         <div class="v111-list">${renderReminderQueue(viewModel.reminderQueue)}</div>
@@ -101,7 +115,7 @@ export function render(container, viewModel = {}) {
       </article>
     </div>
 
-    <article class="v13-panel v15-health-summary"><div class="v13-row"><h3>数据来源</h3><span class="v13-chip">${escapeHtml(summary)}</span></div><p>工作台打开时每 15 分钟检查；回到前台或网络恢复会自动补刷新。</p></article>
-    ${health.length ? `<div class="v13-grid">${health.map((item) => `<article class="v13-panel"><div class="v13-row"><h3>${escapeHtml(item.label || item.source)}</h3><span class="v13-chip">${escapeHtml(item.state)}</span></div><div class="v13-row"><span>记录数</span><span class="v13-value">${displayValue(item.recordCount)}</span></div><p>最近成功：${displayValue(item.lastSuccessAt)}</p>${['wanjia', 'huahuo', 'lingli'].includes(item.source) ? `<button class="v13-action" data-refresh-source="${escapeHtml(item.source)}">重新读取</button>` : ''}</article>`).join('')}</div>` : renderState('empty', '来源状态')}
+    <article class="v13-panel v15-health-summary" id="studio-sources" tabindex="-1"><div class="v13-row"><h3>数据来源</h3><span class="v13-chip">${escapeHtml(summary)}</span></div><p>工作台打开时每 15 分钟检查一次，回到前台或网络恢复时自动补刷新。</p></article>
+    ${health.length ? `<div class="v13-grid">${health.map((item) => `<article class="v13-panel"><div class="v13-row"><h3>${escapeHtml(item.label || SOURCE_NAMES[item.source] || item.source)}</h3><span class="v13-chip">${escapeHtml(SOURCE_STATES[item.state] || '待核验')}</span></div><div class="v13-row"><span>记录数</span><span class="v13-value">${displayValue(item.recordCount, '待核验')}</span></div><p>最近成功：${formatBeijingReadTime(item.lastSuccessAt)}</p>${['wanjia', 'huahuo', 'lingli'].includes(item.source) ? `<button class="v13-action" data-refresh-source="${escapeHtml(item.source)}">重新读取</button>` : ''}</article>`).join('')}</div>` : renderState('empty', '来源状态')}
   </section>`;
 }

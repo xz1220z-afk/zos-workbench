@@ -17,7 +17,7 @@ const CONFIG = Object.freeze({
     summary: [
       ['projects', '进行中项目', 'projects.active', 'number'],
       ['pending', '待交付', 'projects.pendingDelivery', 'number'],
-      ['received', '已收金额', 'finance.cashIn', 'currency'],
+      ['received', '已核实回款', 'finance.cashIn', 'currency'],
       ['outstanding', '待回款', 'finance.outstanding', 'currency'],
     ],
     analysis: [
@@ -56,7 +56,7 @@ export function buildCompanyCockpit(company, input = {}) {
   });
   const risks = (input.decisions || []).filter((item) => {
     const itemCompany = String(item.company || item.source || '').toLowerCase();
-    return item.status === 'open' && itemCompany.includes(company);
+    return !item.verificationReason && item.status === 'open' && itemCompany.includes(company);
   });
   const intelligence = (input.intelligence || []).filter((item) => (item.relevantCompanies || []).includes(company));
   return {

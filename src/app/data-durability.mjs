@@ -1,4 +1,5 @@
-import { sanitizeSensitiveFields } from './sensitive-fields.mjs?v=2.12.6';
+import { compareRecordTimes } from '../data-model.mjs?v=2.12.7';
+import { sanitizeSensitiveFields } from './sensitive-fields.mjs?v=2.12.7';
 
 export const STATE_ENTITY_TYPES = Object.freeze([
   'tasks', 'inbox', 'projects', 'commands', 'decisions', 'targets',
@@ -137,7 +138,7 @@ export function summarizeBackup(input = {}) {
   };
 }
 
-export function createDurableBackup({ state = {}, baseRevisions = {}, createdAt = new Date().toISOString(), appVersion = '2.12.6' } = {}) {
+export function createDurableBackup({ state = {}, baseRevisions = {}, createdAt = new Date().toISOString(), appVersion = '2.12.7' } = {}) {
   const safeState = normalizedState(state);
   const safeRevisions = sanitizeSensitiveFields(clone(validateBaseRevisions(baseRevisions)));
   const backup = {
@@ -208,13 +209,15 @@ export function buildSafeMergeSnapshot(currentState = {}, incomingState = {}, op
   const incoming = normalizedState(incomingState, { deviceId });
   const collections = emptyCollections();
   const restoredKeys = new Set();
+  const deletions = new Map(current.tombstones.map(row => [`${row.entity}:${row.id}`, row]));
 
   for (const type of STATE_ENTITY_TYPES) {
     const records = new Map(current.collections[type].map((record) => [record.id, record]));
     for (const raw of incoming.collections[type]) {
       if (!raw?.id) continue;
       const existing = records.get(raw.id);
-      const revision = Math.max(Number(existing?.revision) || 0, Number(raw.revision) || 0) + 1;
+      const deleted = deletions.get(`${type}:${raw.id}`);
+      const revision = Math.max(Number(existing?.revision) || 0, Number(raw.revision) || 0, Number(deleted?.revision) || 0) + 1;
       records.set(raw.id, sanitizeSensitiveFields({
         ...existing,
         ...raw,
@@ -243,7 +246,8 @@ function latestRecord(current, candidate) {
   if (!current) return candidate;
   const currentUpdated = String(current.updatedAt || current.createdAt || '');
   const candidateUpdated = String(candidate.updatedAt || candidate.createdAt || '');
-  if (candidateUpdated !== currentUpdated) return candidateUpdated > currentUpdated ? candidate : current;
+  const order = compareRecordTimes(candidateUpdated, currentUpdated);
+  if (order !== 0) return order > 0 ? candidate : current;
   const currentRevision = Number(current.revision) || 0;
   const candidateRevision = Number(candidate.revision) || 0;
   if (candidateRevision !== currentRevision) return candidateRevision > currentRevision ? candidate : current;

@@ -1,11 +1,35 @@
-const CACHE_NAME = 'zos-workbench-v2.12.6';
+const CACHE_NAME = 'zos-workbench-v2.12.7';
+// Generated from the complete shell and this worker. Refresh with
+// node scripts/build-pwa.mjs --write after editing a browser asset.
+const SHELL_SHA256 = '23b18a34731aaabad7e5dbc1d30f29563a5f2d65cc1761b86b2839a5d8bd88d6';
+const BUILD_ID = '0c04fae9a1c5aad83a364981a1066f3357fff6ba393349d5d9eb8430ab03a5b8';
+const RELEASE_CACHE = CACHE_NAME + '-' + BUILD_ID;
 // Resolve from the service worker scope so the PWA works both at a domain root
 // and from a GitHub Pages project path such as /zos-workbench/.
-const ASSETS_TO_CACHE = [
+const SHELL_PATHS = [
   './',
   'index.html',
   'manifest.json',
-  'assets/app.css?v=2.12.6',
+  'assets/app.css?v=2.12.7',
+  'assets/sections.css?v=2.12.7',
+  'assets/midnight.css?v=2.12.7',
+  'assets/phosphor.css?v=2.12.7',
+  'assets/midnight.png',
+  'src/midnight.mjs',
+  'assets/studio.css?v=2.12.7',
+  'assets/studio-alerts.css?v=2.12.7',
+  'assets/studio-runs.css?v=2.12.7',
+  'src/app/studio-layout.mjs',
+  'src/app/studio-home.mjs',
+  'src/app/studio-brief.mjs',
+  'src/app/studio-runs.mjs',
+  'src/app/live-panel.mjs',
+  'src/app/live-monitor.mjs',
+  'src/app/remote-status-client.mjs',
+  'assets/live-panel.css?v=2.12.7',
+  'assets/live-summary.css?v=2.12.7',
+  'src/app/studio-alerts.mjs',
+
   'src/data-model.mjs',
   'src/legacy-app.mjs',
   'src/app.mjs',
@@ -43,12 +67,12 @@ const ASSETS_TO_CACHE = [
   'src/app/knowledge-workspace.mjs',
   'src/app/social-insight-center.mjs',
   'src/app/agent-workbench.mjs',
-  'src/app/mobile-agent-directory.mjs',
-  'src/app/agent-os-center.mjs',
-  'src/app/agent-os-index-contract.mjs',
   'src/app/jarvis-live.mjs',
   'src/app/jarvis-remote.mjs',
   'src/app/jarvis-remote-view.mjs',
+  'src/app/mobile-agent-directory.mjs',
+  'src/app/agent-os-center.mjs',
+  'src/app/agent-os-index-contract.mjs',
   'src/app/agent-task-context.mjs',
   'src/app/ai-command-center.mjs',
   'src/app/ai-office.mjs',
@@ -65,6 +89,7 @@ const ASSETS_TO_CACHE = [
   'src/app/realtime-sync-signal.mjs',
   'src/app/supabase-realtime-channel.mjs',
   'src/app/ics-calendar.mjs',
+  'src/app/source-evidence.mjs',
   'src/app/operating-loop.mjs',
   'src/app/decision-center.mjs',
   'src/app/targets.mjs',
@@ -73,6 +98,9 @@ const ASSETS_TO_CACHE = [
   'src/app/feishu-approvals.mjs',
   'src/app/monitoring.mjs',
   'src/app/intelligence-center.mjs',
+  'src/app/morning-brief.mjs',
+  'src/app/operating-relevance.mjs',
+  'src/app/industry-digest.mjs',
   'src/app/intelligence-explainer.mjs',
   'src/app/navigation-preferences.mjs',
   'src/app/mobile-navigation.mjs',
@@ -131,9 +159,9 @@ const ASSETS_TO_CACHE = [
   'icons/icon-maskable-512x512.png',
   'icons/apple-touch-icon.png'
 ].map(function(asset) {
-  const versionedAsset = asset.endsWith('.mjs') ? `${asset}?v=2.12.6` : asset;
-  return new URL(versionedAsset, self.registration.scope).href;
+  return asset.endsWith('.mjs') ? `${asset}?v=2.12.7` : asset;
 });
+const ASSETS_TO_CACHE = SHELL_PATHS.map(path => new URL(path, self.registration.scope).href);
 
 const HOME_URL = new URL('./', self.registration.scope).href;
 const INDEX_URL = new URL('index.html', self.registration.scope).href;
@@ -156,34 +184,42 @@ async function validShell(response, allowNewer = false) {
   return difference.find(value => value !== 0) > 0;
 }
 
-// Install: cache app shell
-self.addEventListener('install', function(event) {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(function(cache) {
-        return Promise.all(ASSETS_TO_CACHE.map(function(assetUrl) {
-          return fetch(assetUrl, { cache: 'reload' }).then(async function(response) {
-            if (!response.ok) throw new Error(`Failed to refresh ${assetUrl}: ${response.status}`);
-            const page = assetUrl === HOME_URL || assetUrl === INDEX_URL;
-            if (response.redirected || (page ? !(await validShell(response)) :
-                /^text\/html/i.test(response.headers.get('content-type') || ''))) {
-              throw new Error('Invalid app shell asset: ' + assetUrl);
-            }
-            return cache.put(assetUrl, response);
-          });
-        }));
-      })
-      .then(function() {
-        return self.skipWaiting();
-      })
-      .catch(function(err) {
-        console.error('[SW] Cache addAll failed:', err);
-        return caches.delete(CACHE_NAME)
-          .catch(function() { return false; })
-          .then(function() { throw err; });
-      })
-  );
-});
+async function sha256(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function installShell() {
+  // An interrupted deployment can still return 200 for an older module.
+  // Verify the ordered shell before changing anything in Cache Storage.
+  const entries = await Promise.all(ASSETS_TO_CACHE.map(async (assetUrl, i) => {
+    const response = await fetch(assetUrl, { cache: 'reload' });
+    if (!response.ok || response.redirected) throw new Error(`Failed to refresh ${assetUrl}: ${response.status}`);
+    const page = assetUrl === HOME_URL || assetUrl === INDEX_URL;
+    if (page ? !(await validShell(response)) : /^text\/html/i.test(response.headers.get('content-type') || '')) {
+      throw new Error('Invalid app shell asset: ' + assetUrl);
+    }
+    const hash = await sha256(await response.clone().arrayBuffer());
+    return { assetUrl, response, fingerprint: [SHELL_PATHS[i], hash] };
+  }));
+  const manifest = JSON.stringify(entries.map(entry => entry.fingerprint));
+  if (await sha256(new TextEncoder().encode(manifest)) !== SHELL_SHA256) {
+    throw new Error('PWA shell fingerprint mismatch');
+  }
+  const existed = await caches.has(RELEASE_CACHE);
+  const cache = await caches.open(RELEASE_CACHE);
+  try {
+    const results = await Promise.allSettled(entries.map(({assetUrl, response}) => cache.put(assetUrl, response)));
+    const failed = results.find(entry => entry.status === 'rejected');
+    if (failed) throw failed.reason;
+    await self.skipWaiting();
+  } catch (error) {
+    if (!existed) await caches.delete(RELEASE_CACHE).catch(() => {});
+    throw error;
+  }
+}
+
+self.addEventListener('install', event => event.waitUntil(installShell()));
 
 // Activate: clean old caches
 self.addEventListener('activate', function(event) {
@@ -192,7 +228,7 @@ self.addEventListener('activate', function(event) {
       .then(function(cacheNames) {
         return Promise.all(
           cacheNames.filter(function(name) {
-            return name.startsWith('zos-workbench-') && name !== CACHE_NAME;
+            return /^zos-workbench-v\d+\.\d+\.\d+(?:-[a-f0-9]{64})?$/.test(name) && name !== RELEASE_CACHE;
           }).map(function(name) {
             return caches.delete(name);
           })
@@ -214,7 +250,7 @@ async function loadPage(request) {
     if (await validShell(response, true)) return response;
   } catch { /* Offline or the network timed out. */ }
   try {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await caches.open(RELEASE_CACHE);
     for (const entry of [INDEX_URL, HOME_URL]) {
       const cached = await cache.match(entry);
       if (await validShell(cached)) return cached;
@@ -225,7 +261,7 @@ async function loadPage(request) {
 
 async function loadAsset(request) {
   try {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await caches.open(RELEASE_CACHE);
     const cached = await cache.match(request);
     if (cached) return cached;
   } catch { /* Fall through to the network. */ }
@@ -307,7 +343,7 @@ function offlineResponse() {
     {
       status: 503,
       statusText: 'Service Unavailable',
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control':'no-store' }
     }
   );
 }

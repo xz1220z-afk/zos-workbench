@@ -35,7 +35,33 @@ test('mobile CEO cockpit renders routed summaries without company detail tables'
   ['local-life', 'calendar', 'intelligence', 'health'].forEach((pageId) => {
     assert.match(container.innerHTML, new RegExp(`data-page="${pageId}"`));
   });
-  assert.doesNotMatch(container.innerHTML, /万嘉网络|花火影像|玲丽教育/);
+  assert.match(container.innerHTML, /<details id="mobile-business-exceptions"[^>]*><summary><span>公司经营<\/span><\/summary><div class="company-overview">/);
+  for (const pageId of ['local-life', 'spark-media', 'lingli']) {
+    assert.equal((container.innerHTML.match(new RegExp(`data-page="${pageId}"`, 'g')) || []).length, 1);
+  }
+  assert.doesNotMatch(container.innerHTML, /<table[\s>]/);
+});
+
+test('mobile Agent metrics separate missing source data from verified zeroes', () => {
+  const container = { innerHTML: '' };
+  renderMobile(container, { agentRuns: [] });
+  assert.equal((container.innerHTML.match(/data-verified="false"><strong>待核验<\/strong>/g) || []).length, 4);
+  renderMobile(container, { agentOsOverview: { summary: { total: 0 } }, agentRuns: [] });
+  assert.equal((container.innerHTML.match(/data-verified="true"><strong>0<\/strong>/g) || []).length, 4);
+});
+
+test('mobile source summaries show verified daily calendar counts with other sources pending', () => {
+  const container = { innerHTML: '' };
+  renderMobile(container, {
+    today: '2026-12-10',
+    calendar: [
+      { id: 'old', startAt: '2026-12-09T09:00:00+08:00', endAt: '2026-12-09T10:00:00+08:00' },
+      { id: 'current', startAt: '2026-12-10T09:00:00+08:00', endAt: '2026-12-10T10:00:00+08:00' },
+    ],
+    autoRefresh: { phase: 'partial', succeeded: ['calendar', 'sync'], failed: [{ source: 'intelligence' }] },
+  });
+  assert.match(container.innerHTML, /今日日程<\/span><strong>1<\/strong>/);
+  assert.match(container.innerHTML, /行业情报<\/span><strong>待核验<\/strong>/);
 });
 
 test('dashboard page mounts exactly one mobile cockpit root rendered by the application', async () => {

@@ -86,3 +86,17 @@ test('legacy source refresh routes cache writes through the quota-safe cache sto
   assert.match(source, /saveBusinessDataCache\(bcache, 'brain'\)/);
   assert.doesNotMatch(source, /localStorage\.setItem\(BUSINESS_DATA_CACHE_KEY/);
 });
+
+test('offline cache checks the serialized UTF-8 size and skips impossible writes without losing the page data',()=>{
+  const attempts=[];
+  const storage={setItem(key,value){attempts.push(new TextEncoder().encode(value).byteLength);}};
+  const cache=createBusinessDataCache({storage,maxPersistedBytes:1200});
+  const records=Array.from({length:8},()=>({name:'测'.repeat(105)}));
+  assert.equal(cache.save({projects:{records}}).compacted,true);
+  assert.ok(attempts.length===1&&attempts[0]<=1200);
+  const tiny=createBusinessDataCache({storage,maxPersistedBytes:24});
+  const result=tiny.save({projects:{records}});
+  assert.equal(result.sessionOnly,true);
+  assert.equal(attempts.length,1);
+  assert.equal(tiny.load().projects.records.length,8);
+});

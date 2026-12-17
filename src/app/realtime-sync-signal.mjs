@@ -24,6 +24,7 @@ export function createRealtimeSyncSignal({
   let started = false;
   let generation = 0;
   let currentToken = '';
+  let subscriptionWarning = null;
   let status = { phase: 'idle', safeCode: null };
   const listeners = new Set();
 
@@ -35,7 +36,7 @@ export function createRealtimeSyncSignal({
 
   function schedule(reason) {
     if (!started) return;
-    if (timer) clock.clearTimeout?.(timer);
+    if (timer != null) clock.clearTimeout?.(timer);
     const expectedGeneration = generation;
     timer = clock.setTimeout?.(async () => {
       timer = null;
@@ -43,7 +44,7 @@ export function createRealtimeSyncSignal({
       try {
         await onSignal(reason);
         if (started && expectedGeneration === generation && status.safeCode === 'realtime_sync_failed') {
-          publish({ safeCode: null });
+          publish({ safeCode: subscriptionWarning });
         }
       } catch {
         if (started && expectedGeneration === generation) publish({ safeCode: 'realtime_sync_failed' });
@@ -69,12 +70,13 @@ export function createRealtimeSyncSignal({
     if (!started && !channel && !broadcast) return;
     started = false;
     generation += 1;
-    if (timer) clock.clearTimeout?.(timer);
+    if (timer != null) clock.clearTimeout?.(timer);
     timer = null;
     channel?.stop?.();
     channel = null;
     dropBroadcast();
     currentToken = '';
+    subscriptionWarning = null;
     publish({ phase: 'stopped', safeCode: null });
   }
 
@@ -101,12 +103,24 @@ export function createRealtimeSyncSignal({
             };
           }
         } catch { dropBroadcast(); }
+        let catchUp = false;
         channel = channelFactory({
           userId,
           filter: `user_id=eq.${userId}`,
           accessToken: token,
           onChange: () => { if (isCurrent()) databaseChange(); },
-          onStatus: (next) => { if (isCurrent()) publish(next || {}); },
+          onStatus: (next) => {
+            if (!isCurrent()) return;
+            if (next?.phase === 'reconnecting') catchUp = true;
+            if (next?.phase === 'connected') subscriptionWarning = next.safeCode || null;
+            if (catchUp && next?.phase === 'connected') {
+              catchUp = false;
+              // Events during a lost socket are not replayed by the channel.
+              // Reconcile this tab only, without waking every connected tab.
+              schedule('realtime-reconnected');
+            }
+            publish(next || {});
+          },
         });
         await channel?.start?.();
       } catch (error) {

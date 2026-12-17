@@ -1,5 +1,6 @@
-import { calendarVisibleRange } from './calendar-range.mjs?v=2.12.6';
-import { expandRecurringEvents } from './calendar-recurrence.mjs?v=2.12.6';
+import { excludedHuahuoProject, projectDate } from './source-evidence.mjs?v=2.12.7';
+import { calendarVisibleRange } from './calendar-range.mjs?v=2.12.7';
+import { expandRecurringEvents } from './calendar-recurrence.mjs?v=2.12.7';
 
 function iso(value) {
   if (!value) return null;
@@ -69,7 +70,12 @@ export function buildCalendar({
   return [
     ...calendar.map((item) => normalizeEvent(item, { source: 'user_calendar' })),
     ...tasks.filter((item) => item.occupyCalendar !== false).map((item) => normalizeEvent(item, { source: 'local_task' })),
-    ...projects.map((item) => normalizeEvent(item, { source: 'business_project' })),
+    ...projects.filter((item) => !item.excludedFromOperations
+      && (!(item.source === 'huahuo' || item.company === 'huahuo' || 'shootingDate' in item)
+        || !excludedHuahuoProject(item)))
+      .map((item) => normalizeEvent({
+        ...item, dueAt: item.dueAt || item.dueDate || (!item.startAt && projectDate(item.shootingDate, true)) || null,
+      }, { source: 'business_project' })),
     ...life.map((item) => normalizeEvent(item, { source: 'life', company: 'life', privacy: 'private' })),
     ...intelligence.filter((item) => item.followUpAt).map((item) => normalizeEvent({ ...item, startAt: item.followUpAt }, { source: 'intelligence' })),
     ...(showFocus ? focusSessions.filter((item) => item.state === 'completed' && item.startedAt).map((item) => normalizeEvent({
@@ -116,6 +122,13 @@ export function calendarLayout(events = [], options = {}) {
       return { date, inMonth: date.slice(0, 7) === anchor.slice(0, 7), events: grouped.get(date) || [] };
     }),
   };
+}
+
+export function todayWorkEvents(events = [], today) {
+  const validEvents = events.filter((event) => iso(event?.startAt)
+    && (!event.endAt || iso(event.endAt)) && (!event.originalStartAt || iso(event.originalStartAt)));
+  const { days } = calendarLayout(validEvents, { view: 'day', anchor: today });
+  return (days[0]?.events || []).map(redactLifeEventForWork);
 }
 
 export function redactLifeEventForWork(event) {

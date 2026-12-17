@@ -30,6 +30,20 @@ function normalizeSubtasks(value) {
     .filter((item) => item.title);
 }
 
+// A text editor cannot carry subtask ids. Match unchanged titles once each,
+// keeping completion and ids across edits without assigning them to new lines.
+export function editSubtaskLines(value, previous = []) {
+  const remaining = Array.isArray(previous) ? previous.slice() : [];
+  const reserved = new Set(remaining.map(item => item.id));
+  let nextId = 1;
+  return String(value || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(title => {
+    const index = remaining.findIndex(item => item.title === title);
+    if (index !== -1) return { ...remaining.splice(index, 1)[0] };
+    while (reserved.has('subtask-' + nextId)) nextId++;
+    return { id: 'subtask-' + nextId++, title, completed: false };
+  });
+}
+
 function normalizeAttachments(value) {
   if (!Array.isArray(value)) return [];
   return value.map((item, index) => ({

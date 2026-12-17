@@ -1,25 +1,33 @@
 function text(value) { return String(value || '').trim(); }
 
-function entry(item, authority, source, fallbackId) {
+function entry(item, authority, source, fallbackId, target = null) {
   return {
     id: text(item.id || item.path || fallbackId),
     title: text(item.title || item.name || item.path || '未命名'),
     subtitle: text(item.company || item.folder || item.sourceName || item.status),
     tags: Array.isArray(item.tags) ? item.tags.map(String) : [],
     authority, source, updatedAt: item.updatedAt || item.sourceUpdatedAt || item.mtime || null,
-    privacy: item.privacy || 'work',
+    privacy: item.privacy || 'work', target,
   };
 }
 
 export function buildSearchIndex({
-  business = [], knowledge = [], intelligence = [], actions = [], life = [],
+  business = [], tasks = [], projects = [], agents = [], knowledge = [], intelligence = [], actions = [], life = [],
   content = [], reading = [], cards = [], social = [], agentRuns = [], assets = [], brainstorms = [],
 } = {}) {
   return [
-    ...business.map((item, index) => entry(item, 'business_fact', item.source || 'feishu', `business-${index}`)),
+    ...business.map((item, index) => {
+      const page = { wanjia: 'local-life', huahuo: 'spark-media', lingli: 'lingli' }[item.source];
+      const id = text(item.merchantId || item.id);
+      const kind = item.source === 'wanjia' && id ? 'merchant' : null;
+      return entry(item, 'business_fact', item.source || 'feishu', `business-${index}`, page ? { page, kind, id } : null);
+    }),
+    ...tasks.map((item, index) => entry(item, 'user_action', 'zos', `task-${index}`, { page: 'tasks', kind: 'task', id: text(item.id) })),
+    ...projects.map((item, index) => entry(item, 'user_action', 'zos', `project-${index}`, { page: 'enterprise', kind: 'project', id: text(item.id) })),
+    ...agents.map((item, index) => entry({ ...item, id: item.agentId }, 'agent_record', 'agent_identity', `identity-${index}`, { page: 'agent-workbench', kind: 'agent', id: text(item.agentId) })),
     ...knowledge.map((item, index) => entry(item, 'knowledge_metadata', 'obsidian', `knowledge-${index}`)),
-    ...intelligence.map((item, index) => entry(item, 'intelligence_candidate', item.sourceName || 'intelligence', `intel-${index}`)),
-    ...actions.map((item, index) => entry(item, 'user_action', 'zos', `action-${index}`)),
+    ...intelligence.map((item, index) => entry(item, 'intelligence_candidate', item.sourceName || 'intelligence', `intel-${index}`, { page: 'intelligence', kind: item.externalId ? 'intelligence' : null, id: text(item.externalId) })),
+    ...actions.map((item, index) => entry(item, 'user_action', 'zos', `action-${index}`, { page: 'inbox' })),
     ...life.map((item, index) => entry(item, 'private_life', 'life', `life-${index}`)),
     ...content.map((item, index) => entry(item, 'content_work', 'content_growth', `content-${index}`)),
     ...reading.map((item, index) => entry(item, 'knowledge_metadata', 'reading', `reading-${index}`)),

@@ -60,11 +60,18 @@ function temporaryNetworkFailure(error) {
     || /^(?:network(?: error|error| failure| request failed)?|offline|failed to fetch|fetch failed|load failed|internet connection appears to be offline)\b/i.test(error?.message || '');
 }
 
+function refused(error) {
+  return ['authorization_forbidden', 'authentication_required', 'authentication_invalid', 'owner_session_contract_invalid'].includes(error?.code)
+    || ['session_revoked', 'session_refresh_invalid'].includes(error?.message)
+    || [400, 401, 403].includes(error?.status);
+}
+
 export function createAuthGate({
   auth,
   verifyOwner,
   storage,
   deviceId,
+  eventTarget = globalThis,
   now = () => new Date(),
   isOnline = () => true,
   checkConnection,
@@ -78,26 +85,10 @@ export function createAuthGate({
   const listeners = new Set();
   let currentSession = null;
   let renewal = null;
-  let retryOwner = null;
-  let pendingVerification = null;
-
-  function canRecheck() {
-    if (state.status !== 'blocked' || !retryOwner) return false;
-    const saved = parseStored(storage, AUTH_STORAGE_KEYS.session);
-    return Boolean(validSession(saved) && saved.userId === retryOwner);
-  }
-
-  function deferVerification(saved, reason, candidate = null) {
-    currentSession = null;
-    retryOwner = saved.userId;
-    // Refresh tokens rotate. Avoid reusing the old token after a network error
-    // between refresh and owner verification. Never persist an unverified result.
-    if (candidate) pendingVerification = { previous: saved.refreshToken, candidate };
-    return publish('blocked', { reason });
-  }
-
   let generation = 0;
   let persisted = false;
+  let retryOwner = null;
+  let pendingVerification = null;
   let state = {
     status: 'checking',
     reason: 'startup',
@@ -118,58 +109,115 @@ export function createAuthGate({
     return { ...state };
   }
 
-  function beginAuthentication() {
-    generation += 1;
-    retryOwner = pendingVerification = null;
-    publish('authenticating');
+  function canRecheck() {
+    if (state.status !== 'blocked' || !retryOwner) return false;
+    const saved = parseStored(storage, AUTH_STORAGE_KEYS.session);
+    return Boolean(validSession(saved) && saved.userId === retryOwner);
   }
 
-  function clearVerifiedSession() {
-    retryOwner = pendingVerification = null;
+  async function probeConnection() {
+    try { return Boolean(await checkConnection?.()); } catch { return false; }
+  }
+
+  function forgetTabSession({ preserveRotation = false } = {}) {
+    retryOwner = null;
+    if (!preserveRotation) pendingVerification = null;
     generation += 1;
     renewal = null;
     currentSession = null;
     persisted = false;
+  }
+
+  // If a refresh token rotated just before a transient verification
+  // failure, retry that candidate in memory only. Never persist or expose it
+  // to the workspace until its owner has been verified.
+  function pendingFor(saved) {
+    const pending = pendingVerification;
+    if (!pending || pending.previous !== saved?.refreshToken || pending.candidate.userId !== saved?.userId) return null;
+    return pending.candidate;
+  }
+
+  function detachTab() {
+    forgetTabSession();
+    return publish('signed_out', { reason: 'session_expired' });
+  }
+
+  function storageChanged(event) {
+    if (!currentSession || !persisted || (event.storageArea && event.storageArea !== storage)) return;
+    if (event.key != null && event.key !== AUTH_STORAGE_KEYS.session) return;
+    const stored = parseStored(storage, AUTH_STORAGE_KEYS.session);
+    if (!validSession(stored) || stored.userId !== currentSession.userId) detachTab();
+  }
+
+  function clearVerifiedSession() {
+    forgetTabSession();
     safeRemove(storage, AUTH_STORAGE_KEYS.session);
     safeRemove(storage, AUTH_STORAGE_KEYS.lease);
   }
 
-  async function authorize(session, { email, rememberEmail = false, saved } = {}) {
+  async function authorize(session, expectedStorage, { email, rememberEmail = false, keepLogin = true, saved = null } = {}) {
     const expectedGeneration = generation;
     try {
+      if (!validSession(session)) throw new Error('session_refresh_invalid');
       const result = await verifyOwner(session.accessToken);
-      if (!result || result.state !== 'authorized') throw new Error('owner_session_contract_invalid');
+      if (!result || result.state !== 'authorized') throw new Error('session_revoked');
     } catch (error) {
       if (generation !== expectedGeneration) return { ...state };
-      if (saved && temporaryNetworkFailure(error)) {
-        return deferVerification(saved, 'session_recheck_required', session);
+      if (readStored(storage, AUTH_STORAGE_KEYS.session) !== expectedStorage) return detachTab();
+      if (refused(error)) {
+        clearVerifiedSession();
+        return publish('blocked', { reason: errorCode(error) });
       }
-      clearVerifiedSession();
-      return publish('blocked', { reason: errorCode(error) });
+      // A transient owner-service failure must not erase the previous verified
+      // session. The unverified response is never adopted or stored.
+      if (saved && temporaryNetworkFailure(error)) {
+        retryOwner = saved.userId;
+        pendingVerification = { previous: saved.refreshToken, candidate: session };
+      }
+      return publish('blocked', { reason: errorCode(error, saved ? 'session_recheck_required' : 'login_unavailable') });
     }
 
     if (generation !== expectedGeneration) return { ...state };
-    if (saved) {
-      const latest = parseStored(storage, AUTH_STORAGE_KEYS.session);
-      if (!validSession(latest) || latest.userId !== saved.userId || latest.refreshToken !== saved.refreshToken) {
-        pendingVerification = retryOwner = currentSession = null;
-        return publish('signed_out', { reason: 'session_expired' });
-      }
-    }
+    if (readStored(storage, AUTH_STORAGE_KEYS.session) !== expectedStorage) return detachTab();
     pendingVerification = retryOwner = null;
     currentSession = { ...session };
-    safeWrite(storage, AUTH_STORAGE_KEYS.session, JSON.stringify(currentSession));
-    persisted = readStored(storage, AUTH_STORAGE_KEYS.session) != null;
-    safeWrite(storage, AUTH_STORAGE_KEYS.lease, JSON.stringify({
-      userId: session.userId,
-      deviceId,
-      verifiedAt: now().toISOString(),
-    }));
+    if (!keepLogin) {
+      persisted = false;
+      safeRemove(storage, AUTH_STORAGE_KEYS.session);
+      safeRemove(storage, AUTH_STORAGE_KEYS.lease);
+    } else {
+      const raw = JSON.stringify(currentSession);
+      safeWrite(storage, AUTH_STORAGE_KEYS.session, raw);
+      persisted = readStored(storage, AUTH_STORAGE_KEYS.session) === raw;
+      safeWrite(storage, AUTH_STORAGE_KEYS.lease, JSON.stringify({
+        userId: session.userId,
+        deviceId,
+        verifiedAt: now().toISOString(),
+      }));
+    }
     if (email) {
       if (rememberEmail) safeWrite(storage, AUTH_STORAGE_KEYS.email, email);
       else safeRemove(storage, AUTH_STORAGE_KEYS.email);
     }
     return publish('authorized', { userId: session.userId });
+  }
+
+  async function signIn(exchange, email, rememberEmail, keepLogin = true) {
+    forgetTabSession();
+    const attempt = generation;
+    const expectedStorage = readStored(storage, AUTH_STORAGE_KEYS.session);
+    publish('authenticating');
+    try {
+      const session = await exchange();
+      if (attempt !== generation) return { ...state };
+      if (readStored(storage, AUTH_STORAGE_KEYS.session) !== expectedStorage) return detachTab();
+      return await authorize(session, expectedStorage, { email, rememberEmail, keepLogin });
+    } catch (error) {
+      if (attempt !== generation) return { ...state };
+      if (readStored(storage, AUTH_STORAGE_KEYS.session) !== expectedStorage) return detachTab();
+      if (refused(error)) clearVerifiedSession();
+      return publish('blocked', { reason: errorCode(error, refused(error) ? 'authentication_invalid' : 'login_unavailable') });
+    }
   }
 
   function withSessionLock(userId, action) {
@@ -181,65 +229,81 @@ export function createAuthGate({
     if (!currentSession) throw new Error('authentication_required');
     const stored = parseStored(storage, AUTH_STORAGE_KEYS.session);
     if (persisted && (!validSession(stored) || stored.userId !== currentSession.userId)) {
-      generation += 1;
-      renewal = null;
-      currentSession = null;
-      publish('signed_out', { reason: 'session_expired' });
+      detachTab();
       throw new Error('authentication_required');
     }
     if (renewal) return renewal;
     const previous = currentSession;
     const expiresAt = tokenExpiresAt(previous.accessToken);
-    const changedInAnotherTab = validSession(stored) && stored.userId === previous.userId
+    const changedInAnotherTab = persisted && validSession(stored) && stored.userId === previous.userId
       && stored.refreshToken !== previous.refreshToken;
-    if (!changedInAnotherTab && (!expiresAt || expiresAt - now().getTime() > 60_000)) return previous.accessToken;
+    if (!changedInAnotherTab && (expiresAt == null || expiresAt - now().getTime() > 60_000)) return previous.accessToken;
     const expectedGeneration = generation;
-    if (!isOnline() && !(checkConnection && await checkConnection())) {
-      if (expiresAt && expiresAt <= now().getTime()) throw new Error('offline_verification_required');
+    const reachable = isOnline() || await probeConnection();
+    if (generation !== expectedGeneration) throw new Error('authentication_required');
+    if (!reachable) {
+      const latest = parseStored(storage, AUTH_STORAGE_KEYS.session);
+      if (persisted && (!validSession(latest) || latest.userId !== previous.userId)) {
+        detachTab();
+        throw new Error('authentication_required');
+      }
+      if (expiresAt != null && expiresAt <= now().getTime()) {
+        const savedOwner = persisted ? previous.userId : null;
+        forgetTabSession({ preserveRotation: true });
+        retryOwner = savedOwner;
+        publish('blocked', { reason: 'offline_verification_required' });
+        throw new Error('offline_verification_required');
+      }
       return previous.accessToken;
     }
-    if (generation !== expectedGeneration) throw new Error('authentication_required');
     if (renewal) return renewal;
+    let expectedStorage = readStored(storage, AUTH_STORAGE_KEYS.session);
     async function renew() {
       if (generation !== expectedGeneration) throw new Error('authentication_required');
       const latest = parseStored(storage, AUTH_STORAGE_KEYS.session);
       if (persisted && (!validSession(latest) || latest.userId !== previous.userId)) {
+        detachTab();
         throw new Error('session_revoked');
       }
-      const adopted = validSession(latest) && latest.userId === previous.userId
+      expectedStorage = readStored(storage, AUTH_STORAGE_KEYS.session);
+      const adopted = persisted && validSession(latest) && latest.userId === previous.userId
         && latest.refreshToken !== previous.refreshToken;
-      const candidate = pendingVerification?.previous === previous.refreshToken
-        && pendingVerification?.candidate?.userId === previous.userId ? pendingVerification.candidate : null;
-      const next = adopted && tokenExpiresAt(latest.accessToken) > now().getTime() + 60_000
-        ? latest : !adopted && candidate ? candidate
-          : await auth.refreshSession(adopted ? latest.refreshToken : previous.refreshToken);
+      const saved = adopted ? latest : previous;
+      const candidate = pendingFor(saved) || (adopted ? saved : null);
+      const next = candidate && (tokenExpiresAt(candidate.accessToken) ?? Infinity) > now().getTime() + 60_000
+        ? candidate : await auth.refreshSession(candidate?.refreshToken || saved.refreshToken);
       if (!validSession(next) || next.userId !== previous.userId) throw new Error('session_revoked');
       if (generation !== expectedGeneration) throw new Error('authentication_required');
       let result;
       try { result = await verifyOwner(next.accessToken); }
       catch (error) {
-        if (persisted && generation === expectedGeneration && temporaryNetworkFailure(error)) {
-          pendingVerification = { previous: latest.refreshToken, candidate: next };
+        if (generation === expectedGeneration && temporaryNetworkFailure(error)) {
+          pendingVerification = { previous: saved.refreshToken, candidate: next };
         }
         throw error;
       }
       if (result?.state !== 'authorized') throw new Error('session_revoked');
       if (generation !== expectedGeneration) throw new Error('authentication_required');
-      const stillStored = parseStored(storage, AUTH_STORAGE_KEYS.session);
-      if (persisted && (!validSession(stillStored) || stillStored.userId !== previous.userId)) {
+      if (readStored(storage, AUTH_STORAGE_KEYS.session) !== expectedStorage) {
         throw new Error('session_revoked');
       }
       pendingVerification = null;
       currentSession = { ...next };
-      safeWrite(storage, AUTH_STORAGE_KEYS.session, JSON.stringify(currentSession));
+      if (persisted) {
+        const raw = JSON.stringify(currentSession);
+        safeWrite(storage, AUTH_STORAGE_KEYS.session, raw);
+        persisted = readStored(storage, AUTH_STORAGE_KEYS.session) === raw;
+      }
       return next.accessToken;
     }
 
     const work = Promise.resolve().then(() => withSessionLock(previous.userId, renew)).catch((error) => {
       if (generation !== expectedGeneration) throw new Error('authentication_required');
-      const rejected = error?.code === 'authorization_forbidden' || error?.code === 'authentication_required'
-        || error?.code === 'authentication_invalid' || error?.message === 'session_revoked'
-        || [400, 401, 403].includes(error?.status);
+      if (readStored(storage, AUTH_STORAGE_KEYS.session) !== expectedStorage) {
+        detachTab();
+        throw new Error('authentication_required');
+      }
+      const rejected = refused(error);
       if (!rejected && expiresAt > now().getTime()) return previous.accessToken;
       if (rejected) clearVerifiedSession();
       else {
@@ -258,8 +322,12 @@ export function createAuthGate({
 
   return {
     subscribe(listener) {
+      if (!listeners.size) eventTarget?.addEventListener?.('storage', storageChanged);
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      return () => {
+        listeners.delete(listener);
+        if (!listeners.size) eventTarget?.removeEventListener?.('storage', storageChanged);
+      };
     },
 
     canRecheck,
@@ -268,6 +336,7 @@ export function createAuthGate({
     getSession() { return currentSession ? { ...currentSession } : null; },
 
     async bootstrap() {
+      forgetTabSession({ preserveRotation: true });
       publish('checking', { reason: 'startup' });
       const saved = parseStored(storage, AUTH_STORAGE_KEYS.session);
       if (!validSession(saved)) {
@@ -276,16 +345,14 @@ export function createAuthGate({
       }
 
       const expectedGeneration = generation;
-      retryOwner = null;
-      let reachable = isOnline();
-      if (!reachable && checkConnection) {
-        try { reachable = await checkConnection(); } catch { reachable = false; }
-      }
+      const reachable = isOnline() || await probeConnection();
       if (generation !== expectedGeneration) return { ...state };
       if (!reachable) {
-        return deferVerification(saved, 'offline_verification_required');
+        retryOwner = saved.userId;
+        return publish('blocked', { reason: 'offline_verification_required' });
       }
 
+      let expectedStorage = readStored(storage, AUTH_STORAGE_KEYS.session);
       try {
         return await withSessionLock(saved.userId, async () => {
           if (generation !== expectedGeneration) return { ...state };
@@ -293,83 +360,69 @@ export function createAuthGate({
           if (!validSession(latest) || latest.userId !== saved.userId) {
             return publish('signed_out', { reason: 'session_expired' });
           }
-          const pending = pendingVerification;
-          if (pending && pending.previous === latest.refreshToken && pending.candidate.userId === latest.userId
-              && (tokenExpiresAt(pending.candidate.accessToken) ?? Infinity) > now().getTime()) {
-            return authorize(pending.candidate, { saved: latest });
-          }
-          pendingVerification = null;
-          const refreshed = latest.refreshToken === saved.refreshToken
-            ? await auth.refreshSession(saved.refreshToken) : latest;
+          expectedStorage = readStored(storage, AUTH_STORAGE_KEYS.session);
+          const candidate = pendingFor(latest);
+          if (!candidate) pendingVerification = null;
+          const refreshed = candidate && (tokenExpiresAt(candidate.accessToken) ?? Infinity) > now().getTime()
+            ? candidate : latest.refreshToken !== saved.refreshToken && (tokenExpiresAt(latest.accessToken) ?? Infinity) > now().getTime()
+              ? latest : await auth.refreshSession(candidate?.refreshToken || latest.refreshToken);
           if (generation !== expectedGeneration) return { ...state };
+          if (readStored(storage, AUTH_STORAGE_KEYS.session) !== expectedStorage) return detachTab();
           if (!validSession(refreshed) || refreshed.userId !== saved.userId) throw new Error('session_refresh_invalid');
-          return authorize(refreshed, { saved: latest });
+          return authorize(refreshed, expectedStorage, { saved: latest });
         });
       } catch (error) {
         if (generation !== expectedGeneration) return { ...state };
-        if ([400, 401, 403].includes(error?.status) || error?.message === 'session_refresh_invalid') {
+        if (readStored(storage, AUTH_STORAGE_KEYS.session) !== expectedStorage) return detachTab();
+        if (refused(error)) {
           clearVerifiedSession();
           return publish('signed_out', { reason: 'session_expired' });
         }
-        if (temporaryNetworkFailure(error)) return deferVerification(saved, 'session_recheck_required');
+        if (temporaryNetworkFailure(error)) retryOwner = saved.userId;
         return publish('blocked', { reason: 'session_recheck_required' });
       }
     },
 
-    async signInWithPassword(email, password, rememberEmail = false) {
-      beginAuthentication();
-      try {
-        const session = await auth.signInWithPassword(email, password);
-        return await authorize(session, { email, rememberEmail });
-      } catch (error) {
-        clearVerifiedSession();
-        return publish('blocked', { reason: errorCode(error) });
-      }
+    async signInWithPassword(email, password, rememberEmail = false, keepLogin = true) {
+      return signIn(() => auth.signInWithPassword(email, password), email, rememberEmail, keepLogin);
     },
 
-    async requestOtp(email) {
-      beginAuthentication();
+    async requestOtp(email, redirectTo) {
+      forgetTabSession();
+      const attempt = generation;
+      publish('authenticating');
       try {
-        await auth.requestOtp(email);
+        await auth.requestOtp(email, redirectTo);
+        if (attempt !== generation) return { ...state };
         return publish('signed_out', { reason: 'otp_sent' });
-      } catch {
-        return publish('blocked', { reason: 'authentication_invalid' });
+      } catch (error) {
+        if (attempt !== generation) return { ...state };
+        return publish('blocked', { reason: error?.status === 429 ? 'otp_rate_limited'
+          : refused(error) ? 'authentication_invalid' : 'login_unavailable' });
       }
     },
 
     async verifyOtp(email, token, rememberEmail = false) {
-      beginAuthentication();
-      try {
-        const session = await auth.verifyOtp(email, token);
-        return await authorize(session, { email, rememberEmail });
-      } catch (error) {
-        clearVerifiedSession();
-        return publish('blocked', { reason: errorCode(error) });
-      }
+      return signIn(() => auth.verifyOtp(email, token), email, rememberEmail);
     },
 
     async consumeMagicLink(fragment, email = '', rememberEmail = false) {
-      beginAuthentication();
-      try {
-        const session = await auth.consumeMagicLink(fragment);
-        return await authorize(session, { email, rememberEmail });
-      } catch (error) {
-        clearVerifiedSession();
-        return publish('blocked', { reason: errorCode(error) });
-      }
+      return signIn(() => auth.consumeMagicLink(fragment), email, rememberEmail);
     },
 
     async signOut() {
       clearVerifiedSession();
+      publish('signed_out', { reason: 'signed_out' });
       await onSignOut();
-      return publish('signed_out', { reason: 'signed_out' });
+      return { ...state };
     },
 
     async removeDevice() {
       clearVerifiedSession();
       safeRemove(storage, AUTH_STORAGE_KEYS.email);
+      publish('signed_out', { reason: 'device_removed' });
       await onRemoveDevice();
-      return publish('signed_out', { reason: 'device_removed' });
+      return { ...state };
     },
   };
 }

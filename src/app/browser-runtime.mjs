@@ -1,15 +1,15 @@
-import { createJarvisRemote } from './jarvis-remote.mjs?v=2.12.6';
-import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.6';
-import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.6';
-import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.6';
-import { createOperatingLoop } from './operating-loop.mjs?v=2.12.6';
-import { createSyncController } from './sync-controller.mjs?v=2.12.6';
-import { createPushClient } from './push-notifications.mjs?v=2.12.6';
-import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.6';
-import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.6';
-import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.6';
-import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.6';
-import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.6';
+import { createJarvisRemote } from './jarvis-remote.mjs?v=2.12.7';
+import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.7';
+import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.7';
+import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.7';
+import { createOperatingLoop } from './operating-loop.mjs?v=2.12.7';
+import { createSyncController } from './sync-controller.mjs?v=2.12.7';
+import { createPushClient } from './push-notifications.mjs?v=2.12.7';
+import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.7';
+import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.7';
+import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.7';
+import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.7';
+import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.7';
 
 export const BROWSER_SUPABASE_CONFIG = Object.freeze({
   url: 'https://dtwvyramgbwtlyhmkhkd.supabase.co',
@@ -49,12 +49,39 @@ function readJson(storage, key, fallback = {}) {
   try { return JSON.parse(storage.getItem(key) || '') || fallback; } catch { return fallback; }
 }
 
+function sourceTimeout() {
+  return Object.assign(new Error('source_timeout'), { safeCode: 'source_timeout' });
+}
+
+async function requestPrivate(fetchImpl, endpoint, { readJson = true, ...options }) {
+  const signal = AbortSignal.timeout(30_000);
+  try {
+    const response = await fetchImpl(endpoint, {
+      ...options, signal, cache: 'no-store', redirect: 'error', credentials: 'omit',
+    });
+    if (response.status === 408 || response.status === 504) throw sourceTimeout();
+    let payload = {};
+    if (readJson) {
+      try { payload = await response.json(); }
+      catch (error) {
+        if (signal.aborted || error?.name === 'TimeoutError') throw sourceTimeout();
+        if (response.ok) throw new Error('source_response_invalid');
+      }
+    }
+    if (!response.ok && payload?.error === 'source_timeout') throw sourceTimeout();
+    return { ok: response.ok, payload };
+  } catch (error) {
+    if (signal.aborted || error?.name === 'TimeoutError') throw sourceTimeout();
+    throw error;
+  }
+}
+
 async function upsert(fetchImpl, url, anonKey, token, table, conflict, rows) {
   if (!rows.length) return;
   const endpoint = new URL(`/rest/v1/${table}`, `${url.replace(/\/$/, '')}/`);
   endpoint.searchParams.set('on_conflict', conflict);
-  const response = await fetchImpl(endpoint, {
-    method: 'POST',
+  const response = await requestPrivate(fetchImpl, endpoint, {
+    method: 'POST', readJson: false,
     headers: {
       apikey: anonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json',
       Prefer: 'resolution=merge-duplicates,return=minimal',
@@ -67,14 +94,15 @@ async function upsert(fetchImpl, url, anonKey, token, table, conflict, rows) {
 async function loadIntelligenceRows(fetchImpl, config, token, { refresh = false } = {}) {
   const endpoint = new URL('/functions/v1/zos-intelligence-data', `${config.url.replace(/\/$/, '')}/`);
   if (refresh) endpoint.searchParams.set('refresh', 'feishu');
-  const response = await fetchImpl(endpoint, { headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` } });
+  const response = await requestPrivate(fetchImpl, endpoint, { headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` } });
   if (!response.ok) throw new Error('intelligence_read_failed');
-  const payload = await response.json();
-  if (!Array.isArray(payload.items)) throw new Error('intelligence_contract_invalid');
+  const { payload } = response;
+  if (!Array.isArray(payload?.items)) throw new Error('intelligence_contract_invalid');
   return {
     items: payload.items,
     state: payload.state || 'cached',
     sources: payload.sources || {},
+    edition: payload.edition ?? null,
     fetchedAt: payload.fetchedAt || null,
   };
 }
@@ -83,25 +111,24 @@ async function loadExternalCalendar(fetchImpl, config, token, { start, end } = {
   const endpoint = new URL('/functions/v1/zos-calendar-data', `${config.url.replace(/\/$/, '')}/`);
   if (start) endpoint.searchParams.set('start', start);
   if (end) endpoint.searchParams.set('end', end);
-  const response = await fetchImpl(endpoint, { headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` } });
+  const response = await requestPrivate(fetchImpl, endpoint, { headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` } });
   if (!response.ok) {
-    let safeCode = 'calendar_read_failed';
-    try {
-      const payload = await response.json();
-      const allowed = new Set([
-        'calendar_feishu_auth_failed', 'calendar_feishu_permission_denied',
-        'calendar_feishu_failed_stage', 'calendar_configuration_invalid',
-        'calendar_read_failed', 'calendar_too_large', 'range_invalid',
-      ]);
-      if (allowed.has(payload?.error)) safeCode = payload.error;
-    } catch { /* Keep the generic safe code. */ }
-    throw new Error(safeCode);
+    const allowed = new Set([
+      'calendar_feishu_auth_failed', 'calendar_feishu_permission_denied',
+      'calendar_feishu_failed_stage', 'calendar_configuration_invalid',
+      'calendar_read_failed', 'calendar_too_large', 'range_invalid',
+    ]);
+    const code = response.payload?.error;
+    throw new Error(allowed.has(code) ? code : 'calendar_read_failed');
   }
-  const payload = await response.json();
-  if (!Array.isArray(payload.items)) throw new Error('calendar_contract_invalid');
+  const { payload } = response;
+  if (!Array.isArray(payload?.items)) throw new Error('calendar_contract_invalid');
+  const unverified = payload.source === 'feishu' && payload.scope !== 'owner_primary';
+  const state = unverified && (!payload.state || payload.state === 'synced')
+    ? 'owner_unverified' : (payload.state || 'owner_unverified');
   return {
-    items: payload.items,
-    state: payload.state || 'synced',
+    items: state === 'synced' ? payload.items : [],
+    state,
     fetchedAt: payload.fetchedAt || null,
     range: payload.range || null,
   };
@@ -109,20 +136,18 @@ async function loadExternalCalendar(fetchImpl, config, token, { start, end } = {
 
 async function loadKnowledgeContextStatus(fetchImpl, config, token) {
   const endpoint = new URL('/functions/v1/zos-knowledge-context', `${config.url.replace(/\/$/, '')}/`);
-  const response = await fetchImpl(endpoint, { headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` } });
+  const response = await requestPrivate(fetchImpl, endpoint, { headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` } });
   if (!response.ok) throw new Error('knowledge_context_status_failed');
-  return response.json();
+  return response.payload;
 }
 
 async function saveKnowledgeContext(fetchImpl, config, token, index) {
   const endpoint = new URL('/functions/v1/zos-knowledge-context', `${config.url.replace(/\/$/, '')}/`);
-  const response = await fetchImpl(endpoint, {
+  const response = await requestPrivate(fetchImpl, endpoint, {
     method: 'POST', headers: { apikey: config.anonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(index),
   });
-  let payload = {};
-  try { payload = await response.json(); } catch { /* Safe generic error below. */ }
-  if (!response.ok) throw new Error(payload?.error || 'knowledge_context_write_failed');
-  return payload;
+  if (!response.ok) throw new Error('knowledge_context_write_failed');
+  return response.payload;
 }
 
 export async function createBrowserOperatingRuntime({
@@ -170,7 +195,7 @@ export async function createBrowserOperatingRuntime({
       'zos_source_health', 'user_id,source', [{
         user_id: session.userId, source: row.source, state: row.state,
         last_success_at: row.lastSuccessAt, last_attempt_at: row.checkedAt,
-        record_count: row.recordCount, safe_code: row.safeCode, contract_version: '1.3',
+        record_count: row.recordCount, duration_ms: row.durationMs, safe_code: row.safeCode, contract_version: row.contractVersion,
       }]),
   });
 
@@ -187,7 +212,10 @@ export async function createBrowserOperatingRuntime({
       store.replaceSnapshot({
         ...current,
         collections: remoteCollections,
-        tombstones: next.tombstones || current.tombstones,
+        tombstones: Array.isArray(next.tombstones)
+          ? [...next.tombstones.filter(row => !LOCAL_ONLY_ENTITY_TYPES.has(row.entity)),
+              ...(current.tombstones || []).filter(row => LOCAL_ONLY_ENTITY_TYPES.has(row.entity))]
+          : current.tombstones,
       });
     },
     loadBaseRevisions: () => store.loadBaseRevisions(),
@@ -202,8 +230,8 @@ export async function createBrowserOperatingRuntime({
   try { tabs = browserWindow?.BroadcastChannel || globalThis.BroadcastChannel || null; }
   catch { /* Cross-tab hints are optional in restricted browser contexts. */ }
   const jarvisRemote = ownerAccessToken && config.url?.replace(/\/+$/, '') === BROWSER_SUPABASE_CONFIG.url
-    ? createJarvisRemote({ owner:ownerUserId, url:config.url, anonKey:config.anonKey, token:getAccessToken,
-        fetchImpl,browser:browserWindow,document,onFeed:onJarvisFeed }) : null;
+    ? createJarvisRemote({ owner: ownerUserId, url: config.url, anonKey: config.anonKey, token: getAccessToken,
+        fetchImpl, browser: browserWindow, document, onFeed: onJarvisFeed }) : null;
   realtimeSignal = typeof WebSocketImpl === 'function'
     ? createRealtimeSyncSignal({
       userId: session.userId,
@@ -211,8 +239,8 @@ export async function createBrowserOperatingRuntime({
       channelFactory: createSupabaseRealtimeChannelFactory({
         ...config,
         WebSocketImpl,
+        onJarvisChange: jarvisRemote?.resume,
         clock: browserWindow,
-        onJarvisChange:jarvisRemote?.resume,
       }),
       onSignal: (reason) => syncController.signal(reason),
       BroadcastChannelImpl: tabs,

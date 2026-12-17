@@ -60,3 +60,18 @@ test('intelligence filters combine company, source, credibility, status, age and
   });
   assert.deepEqual(result.map((entry) => entry.externalId), ['match']);
 });
+
+test('future publications never count as current and missing dates stay last', () => {
+  const now = '2026-08-03T01:00:00Z';
+  const input = [
+    { ...item, externalId: 'undated', publishedAt:null, capturedAt:null },
+    { ...item, externalId: 'future', publishedAt:'2026-08-04T01:00:00Z' },
+    { ...item, externalId: 'start', publishedAt:'2026-07-31T01:00:00Z' },
+    { ...item, externalId: 'captured', publishedAt:null, published_at:null },
+    { ...item, externalId: 'old', publishedAt:'2026-07-31T00:59:59Z' },
+  ];
+  assert.deepEqual(filterIntelligence(input,{now,age:'3d'}).map(x=>x.externalId), ['start','captured']);
+  assert.deepEqual(todayMustRead(input,{now}).map(x=>x.externalId), ['captured','start']);
+  assert.equal(sortIntelligence(input).at(-1).externalId,'undated');
+  assert.equal(normalizeIntelligenceItem({...input[3],score:null}).score,null);
+});

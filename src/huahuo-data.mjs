@@ -10,6 +10,8 @@
 //     with source = 'huahuo'. The client is SELECT-only and asserts the
 //     payload is marked read_only before trusting it.
 
+import { excludedHuahuoProject, projectDate } from './app/source-evidence.mjs?v=2.12.7';
+
 export const REQUIRED_HUAHUO_KEYS = [
   'id', 'clientName', 'projectName', 'projectType', 'shootingDate',
   'stage', 'deliveryStatus', 'revenueStatus', 'profitStatus', 'source',
@@ -59,6 +61,7 @@ export function normalizeProjectType(value) {
 export function normalizeStage(value) {
   if (!value) return '筹备中';
   const v = String(value).trim();
+  if (excludedHuahuoProject({ stage: v })) return v;
   if (HUAHUO_STAGES.includes(v)) return v;
   if (/谈|初|立项|接洽/.test(v)) return '洽谈中';
   if (/筹备|准备|前期|筹备中/.test(v)) return '筹备中';
@@ -70,23 +73,24 @@ export function normalizeStage(value) {
 }
 
 export function normalizeDeliveryStatus(value) {
-  if (!value) return '待交付';
+  if (!value) return '未提供';
   const v = String(value).trim();
   if (DELIVERY_STATUSES.includes(v)) return v;
   if (/已交|已验|完成/.test(v)) return '已交付';
-  if (/中|进行/.test(v)) return '交付中';
-  if (/未|还没|待/.test(v)) return '待交付';
-  return '待交付';
+  if (/交付进行中|交付处理中/.test(v)) return '交付中';
+  if (/^(?:未|还没|待)交付$/.test(v)) return '待交付';
+  return '未提供';
 }
 
 export function normalizeRevenueStatus(value) {
-  if (!value) return '待回款';
+  if (!value) return '未提供';
   const v = String(value).trim();
   if (REVENUE_STATUSES.includes(v)) return v;
-  if (/已收|回款完成|结清|全款/.test(v)) return '已回款';
   if (/部分|进度|分期|预收/.test(v)) return '部分回款';
-  if (/未开始|未启动|还没|无/.test(v)) return '未开始';
-  return '待回款';
+  if (/^(?:未|待|还没)(?:收款|回款)$/.test(v)) return '待回款';
+  if (/^(已收齐款|已收款|回款完成|已?结清|全款到账|已收全款)$/.test(v)) return '已回款';
+  if (/未开始|未启动/.test(v)) return '未开始';
+  return '未提供';
 }
 
 export function normalizeProfitStatus(value) {
@@ -97,24 +101,6 @@ export function normalizeProfitStatus(value) {
   if (/亏|损/.test(v)) return '亏损';
   if (/持|平/.test(v)) return '持平';
   return '待核算';
-}
-
-function normalizeDate(value) {
-  if (!value) return new Date(0).toISOString();
-  if (typeof value === 'number') {
-    const d = new Date(value);
-    return isNaN(d.getTime()) ? new Date(0).toISOString() : d.toISOString();
-  }
-  const s = String(value).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.length === 10 ? `${s}T00:00:00.000Z` : s;
-  const d = new Date(s);
-  return isNaN(d.getTime()) ? new Date(0).toISOString() : d.toISOString();
-}
-
-function normalizeOptionalDate(value) {
-  if (!value) return null;
-  const normalized = normalizeDate(value);
-  return normalized === new Date(0).toISOString() ? null : normalized;
 }
 
 function normalizeText(value, fallback = '') {
@@ -156,17 +142,19 @@ export function extractHuahuoRecord(raw = {}) {
     clientName: raw.clientName ? String(raw.clientName) : (raw.客户名称 ? String(raw.客户名称) : '未指定'),
     projectName: String(projectName),
     projectType: normalizeProjectType(raw.projectType ?? raw.项目类型),
-    shootingDate: normalizeDate(raw.shootingDate ?? raw.拍摄日期),
-    startAt: normalizeOptionalDate(raw.startAt ?? raw.开始时间 ?? raw.拍摄开始时间),
-    endAt: normalizeOptionalDate(raw.endAt ?? raw.结束时间 ?? raw.拍摄结束时间),
+    shootingDate: projectDate(raw.shootingDate ?? raw.拍摄日期, true),
+    startAt: projectDate(raw.startAt ?? raw.开始时间 ?? raw.拍摄开始时间),
+    endAt: projectDate(raw.endAt ?? raw.结束时间 ?? raw.拍摄结束时间),
     location: normalizeText(raw.location ?? raw.拍摄地点),
     owner: normalizeText(raw.owner ?? raw.项目负责人 ?? raw.负责人),
     members: normalizeList(raw.members ?? raw.项目成员 ?? raw.参与人员),
     roles: normalizeList(raw.roles ?? raw.岗位 ?? raw.角色),
-    updatedAt: normalizeDate(raw.updatedAt ?? raw.最近更新时间 ?? raw.更新时间 ?? raw.shootingDate ?? raw.拍摄日期),
+    updatedAt: projectDate(raw.updatedAt ?? raw.最近更新时间 ?? raw.更新时间),
     stage: normalizeStage(raw.stage ?? raw.当前阶段 ?? raw.项目状态 ?? raw.阶段),
-    deliveryStatus: normalizeDeliveryStatus(raw.deliveryStatus ?? raw.交付状态),
-    revenueStatus: normalizeRevenueStatus(raw.revenueStatus ?? raw.回款状态 ?? raw.收款状态),
+    ...(excludedHuahuoProject(raw) ? { excludedFromOperations: true } : {}),
+    ...(raw.statusEvidence === 'source' ? { statusEvidence: 'source' } : {}),
+    deliveryStatus: raw.statusUnverified ? '未提供' : normalizeDeliveryStatus(raw.deliveryStatus ?? raw.交付状态),
+    revenueStatus: raw.statusUnverified ? '未提供' : normalizeRevenueStatus(raw.revenueStatus ?? raw.回款状态 ?? raw.收款状态),
     profitStatus: normalizeProfitStatus(raw.profitStatus ?? raw.利润状态),
     source: 'huahuo',
   };
@@ -247,12 +235,12 @@ export function createHuahuoCacheClient({ url, anonKey, getAccessToken = async (
 
 // Derive cockpit counters from a validated huahuo index. Pure & deterministic.
 export function summarizeHuahuoRecords(index) {
-  const records = (index && index.records) || [];
+  const records = (index?.records || []).filter((r) => !excludedHuahuoProject(r));
   const active = records.filter((r) => !HUAHUO_DONE_STAGES.includes(r.stage));
-  const pendingDelivery = records.filter((r) => r.deliveryStatus === '待交付' || r.deliveryStatus === '交付中');
-  const revenuePending = records.filter((r) => r.revenueStatus === '待回款' || r.revenueStatus === '未开始');
+  const pendingDelivery = records.filter((r) => !r.statusUnverified && ['待交付', '交付中'].includes(r.deliveryStatus));
+  const revenuePending = records.filter((r) => !r.statusUnverified && r.revenueStatus === '待回款');
   const atRisk = records.filter(
-    (r) => r.profitStatus === '亏损' || r.revenueStatus === '待回款' || r.deliveryStatus === '待交付',
+    (r) => r.profitStatus === '亏损' || (!r.statusUnverified && (r.revenueStatus === '待回款' || r.deliveryStatus === '待交付')),
   );
   const byType = records.reduce((acc, r) => {
     acc[r.projectType] = (acc[r.projectType] || 0) + 1;

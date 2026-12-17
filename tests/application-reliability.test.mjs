@@ -135,6 +135,38 @@ test('failed durable reminder scheduling is queued for a forced retry and cleare
   assert.match(source, /clearTimeout\?\.\(reminderScheduleRetryTimer\)/);
 });
 
+test('a permission-required reminder response never marks the same jobs as synced', async () => {
+  const storage = memoryStorage();
+  const store = createStateStore({ storage, deviceId: 'mac-1' });
+  let calls = 0;
+  let subscription = false;
+  const app = createCeoOsApplication({
+    document: { getElementById: () => null, addEventListener() {} }, storage, store,
+    now: () => '2026-08-06T08:00:00.000Z',
+    operatingRuntime: {
+      session: { userId: 'user-1' },
+      pushClient: {
+        status: async () => ({ state: 'enabled' }),
+        async schedule(jobs) {
+          calls += 1;
+          return subscription ? { state: 'enabled', scheduled: jobs.length } : { state: 'permission_required', scheduled: 0 };
+        },
+      },
+    },
+  });
+  await app.start();
+  await app.whenIdle();
+  const originalCalls = calls;
+  assert.equal((await app.scheduleDurableReminders()).state, 'permission_required');
+  assert.equal((await app.scheduleDurableReminders()).state, 'permission_required');
+  assert.equal(calls, originalCalls + 2);
+  subscription = true;
+  assert.equal((await app.scheduleDurableReminders()).state, 'enabled');
+  assert.equal((await app.scheduleDurableReminders()).state, 'synced');
+  assert.equal(calls, originalCalls + 3);
+  app.stop();
+});
+
 test('application imports with a required checkpoint, preserves current-only data and can undo', async () => {
   let tick = 0;
   const storage = memoryStorage();

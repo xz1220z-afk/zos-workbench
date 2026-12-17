@@ -97,3 +97,19 @@ test('consumeMagicLink turns a Supabase email-link fragment into a private sync 
   assert.match(calls[0].url, /\/auth\/v1\/user$/);
   assert.equal(calls[0].options.headers.Authorization, 'Bearer access-from-link');
 });
+
+test('OTP redirects use the hosted path, no account creation, private requests reject redirects and bypass caches',async()=>{
+  let call;
+  const auth=createSupabaseAuth({url:'https://demo.invalid',anonKey:'public',fetchImpl:async(url,options)=>{
+    call={url,options};return jsonResponse({});
+  }});
+  const base='https://demo.invalid/zos-workbench/';
+  await auth.requestOtp('owner@example.invalid',base);
+  const target=new URL(call.url);
+  assert.equal(target.pathname,'/auth/v1/otp');
+  assert.equal(target.searchParams.get('redirect_to'),base);
+  assert.equal(call.options.cache,'no-store');
+  assert.equal(call.options.redirect,'error');
+  assert.equal(JSON.parse(call.options.body).create_user,false);
+  assert.equal(call.options.signal.aborted,false);
+});

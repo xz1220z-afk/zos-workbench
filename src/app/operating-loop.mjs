@@ -1,12 +1,15 @@
-import { dateKey } from './calendar-range.mjs?v=2.12.6';
-import { detectRisks } from '../risk-detector.mjs?v=2.12.6';
-import { reconcileDecisions } from './decision-center.mjs?v=2.12.6';
+import { dateKey } from './calendar-range.mjs?v=2.12.7';
+import { detectRisks } from '../risk-detector.mjs?v=2.12.7';
+import {
+  isGeneratedProjectRisk, projectDecisionEvidence, reconcileDecisions, RISK_FOLLOW_UP,
+} from './decision-center.mjs?v=2.12.7';
+import { normalizeSourceFacts } from './source-evidence.mjs?v=2.12.7';
 import {
   METRIC_CATALOG, actualMetrics, buildDailySnapshots, calculateGap, validateTarget,
-} from './targets.mjs?v=2.12.6';
-import { classifySourceHealth } from './source-health.mjs?v=2.12.6';
-import { generateCeoBrief, shouldGenerateBrief } from './daily-brief.mjs?v=2.12.6';
-import { humanText } from './value-utils.mjs?v=2.12.6';
+} from './targets.mjs?v=2.12.7';
+import { classifySourceHealth } from './source-health.mjs?v=2.12.7';
+import { generateCeoBrief, shouldGenerateBrief } from './daily-brief.mjs?v=2.12.7';
+import { humanText } from './value-utils.mjs?v=2.12.7';
 
 function required(value, name) {
   if (!value) throw new Error(`${name} is required`);
@@ -27,7 +30,7 @@ function decisionItems(source, records, risks) {
       sourceRecordId: record.sourceRecordId || risk.recordId,
       category: risk.reasons?.[0]?.code || 'risk',
       factSummary: `${humanText(risk.name, humanText(record.merchantName || record.projectName || record.name, String(risk.recordId)))}：${risk.reasons.map((reason) => reason.label).join('；')}`,
-      recommendedAction: '请核对负责人、下一步和完成时间',
+      recommendedAction: RISK_FOLLOW_UP,
       severity: risk.level === '高' ? 'high' : 'medium',
       sourceUpdatedAt: record.updatedAt || null,
     };
@@ -52,7 +55,8 @@ export function createOperatingLoop({
   required(approvalClient, 'approvalClient');
 
   const state = {
-    sources: clone(initialState.sources) || {},
+    sources: Object.fromEntries(Object.entries(clone(initialState.sources) || {})
+      .map(([source, facts]) => [source, normalizeSourceFacts(source, facts)])),
     decisions: clone(initialState.decisions) || [],
     targets: clone(initialState.targets) || [],
     gaps: clone(initialState.gaps) || [],
@@ -63,13 +67,14 @@ export function createOperatingLoop({
   };
 
   function briefInput() {
+    const decisions = projectDecisionEvidence(state.decisions, state.sources.huahuo);
     return {
       wanjia: state.sources.wanjia,
       huahuo: state.sources.huahuo,
       targetGaps: state.gaps,
-      decisions: state.decisions,
+      decisions,
       health: state.health,
-      risks: state.decisions.filter((item) => item.status === 'open'),
+      risks: decisions.filter((item) => item.status === 'open' && !item.verificationReason),
       calendarConflicts: state.conflicts,
       tasks: clone(getTasks()) || [],
     };
@@ -87,16 +92,38 @@ export function createOperatingLoop({
     },
 
     async refresh(source) {
-      const facts = await refreshBusiness(source);
-      state.sources[source] = clone(facts);
-      const health = classifySourceHealth({ source, ...(facts.health || {}) }, { now: now() });
-      state.health = [...state.health.filter((item) => item.source !== source), health];
-      await saveHealth(clone(health));
-
-      const metrics = actualMetrics(state.sources);
-      await saveSnapshots(buildDailySnapshots(metrics, {
-        userId, date: date(), contractVersion: '1.3',
-      }));
+      const previous = state.health.find(item => item.source === source);
+      const setHealth = row => { state.health = [...state.health.filter(item => item.source !== source), row]; };
+      let facts;
+      let stage = 'source_read_failed';
+      try {
+        facts = normalizeSourceFacts(source, await refreshBusiness(source));
+        const checkedAt = now();
+        const health = classifySourceHealth({ ...facts.health, source }, { now: checkedAt });
+        const contractVersion = facts.contractVersion || '1.3';
+        const duration = facts.health?.durationMs;
+        const durationMs = Number.isInteger(duration) && duration >= 0 ? duration : null;
+        // Persist fresh observations only. A refresh of one company must not
+        // carry yesterday's cached metrics for another source into a new day.
+        const today = date();
+        const fetchedAt = facts.fetchedAt || health.lastSuccessAt;
+        if (health.state === 'synced' && fetchedAt && dateKey(fetchedAt) === today) {
+          const metrics = actualMetrics({ [source]: { ...facts, fetchedAt } });
+          const snapshots = buildDailySnapshots(metrics, { userId, date: today, contractVersion });
+          stage = 'snapshot_persist_failed';
+          if (snapshots.length) await saveSnapshots(snapshots);
+        }
+        // Never acknowledge a successful refresh before its metrics persist.
+        stage = 'source_health_persist_failed';
+        await saveHealth({ ...health, durationMs, contractVersion });
+        state.sources[source] = clone(facts);
+        setHealth(health);
+      } catch (error) {
+        setHealth(classifySourceHealth({
+          source, failed: true, safeCode: stage, lastSuccessAt: previous?.lastSuccessAt,
+        }, { now: now() }));
+        throw error;
+      }
 
       const sourceRecords = Array.isArray(facts.records)
         ? facts.records
@@ -106,12 +133,18 @@ export function createOperatingLoop({
         : [];
       const existingForSource = state.decisions.filter((item) => item.source === source);
       const otherSources = state.decisions.filter((item) => item.source !== source);
-      // Empty or partial source data must not bulk-close open decisions.
-      const sourceCoverage = facts?.health?.coverageComplete === true || facts?.dataStatus?.coverageComplete === true;
+      // Complete project coverage still cannot prove the status of linked
+      // deliveries and receipts. Retain unmatched decisions for manual review.
+      const sourceCoverage = source !== 'huahuo'
+        && (facts?.health?.coverageComplete === true || facts?.dataStatus?.coverageComplete === true);
       const reconciled = reconcileDecisions(
         existingForSource,
         decisionItems(source, sourceRecords, sourceRisks),
-        { now: now(), deviceId, sourceCoverage },
+        {
+          now: now(), deviceId, sourceCoverage,
+          preserveDecision: item => source === 'huahuo'
+            && (!isGeneratedProjectRisk(item) || item.requiresCeoDecision != null || Boolean(item.decisionScope)),
+        },
       );
       state.decisions = [...otherSources, ...reconciled].sort((left, right) => left.id.localeCompare(right.id, 'zh-CN'));
       return clone(facts);

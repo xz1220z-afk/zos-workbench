@@ -154,3 +154,32 @@ for (const failure of ['construct', 'subscribe', 'send', 'close']) {
     assert.equal(signal.getStatus().phase, 'stopped');
   });
 }
+
+test('recovered record reads keep a Jarvis warning until both subscriptions are connected', async () => {
+  const timer = clock();
+  const actions = [];
+  let channel;
+  const signal = createRealtimeSyncSignal({
+    userId: 'fixture', clock: timer, BroadcastChannelImpl: null, getAccessToken: async () => 'fixture',
+    channelFactory(options) { channel = options; return {}; },
+    async onSignal(reason) {
+      actions.push(reason);
+      if (actions.length === 1) throw new Error('offline');
+    },
+  });
+  await signal.start();
+  channel.onStatus({phase:'reconnecting'});
+  channel.onStatus({phase:'connected',safeCode:'jarvis_realtime_unavailable'});
+  await timer.flush();
+  assert.equal(signal.getStatus().safeCode, 'realtime_sync_failed');
+  channel.onChange();
+  await timer.flush();
+  assert.equal(signal.getStatus().safeCode, 'jarvis_realtime_unavailable');
+  channel.onStatus({phase:'reconnecting'});
+  channel.onStatus({phase:'connected',safeCode:null});
+  channel.onStatus({phase:'connected',safeCode:null});
+  await timer.flush();
+  assert.deepEqual(actions, ['realtime-reconnected','realtime-signal','realtime-reconnected']);
+  assert.equal(signal.getStatus().safeCode, null);
+  signal.stop();
+});

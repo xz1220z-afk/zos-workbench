@@ -1,17 +1,9 @@
-// V1.2.1 Hotfix — HuaHuo risk contract regression tests.
-//
-// Guards the P1 fix: huahuo records must carry `updatedAt` (preferring the
-// Feishu project update-time field, falling back to shootingDate) so the risk
-// detector never computes `Infinity` days-since and never false-positives every
-// HuaHuo project as stale.
-//
-// Scope: data-contract + risk-detector behaviour only. No UI, no new business
-// logic, no risk-rule changes.
+// Only an actual update timestamp can substantiate a stale-project warning.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { detectRisks } from '../src/risk-detector.mjs';
-import { extractHuahuoRecord } from '../src/huahuo-data.mjs';
+import { extractHuahuoRecord, summarizeHuahuoRecords } from '../src/huahuo-data.mjs';
 
 const ASOF = '2026-07-31T00:00:00.000Z';
 
@@ -41,7 +33,7 @@ test('有 updatedAt 时正常计算 daysSince（有限、精确）', () => {
   assert.ok(!staleReason.label.includes('Infinity'));
 });
 
-test('无 updatedAt 时回退到 shootingDate（不产生 Infinity）', () => {
+test('只有拍摄日期时不推断停滞天数，保留真实的待回款提示', () => {
   // 仅提供飞书拍摄日期，不提供更新时间 —— 模拟旧契约缺失字段的场景。
   const raw = {
     id: 'h-noupdate', projectName: '无更新时间',
@@ -49,25 +41,24 @@ test('无 updatedAt 时回退到 shootingDate（不产生 Infinity）', () => {
     stage: '后期中', deliveryStatus: '已交付', revenueStatus: '已回款', profitStatus: '盈利',
   };
   const rec = extractHuahuoRecord(raw);
-  // 契约修复点：extractHuahuoRecord 必须把 updatedAt 回退到 shootingDate。
-  assert.ok(rec.updatedAt, '契约应保证 updatedAt 存在');
-  assert.strictEqual(rec.updatedAt, '2026-07-21T00:00:00.000Z', 'updatedAt 应回退到 shootingDate');
-  const risks = detectRisks([rec], 'huahuo', { asOf: ASOF });
-  assert.ok(risks.length >= 1, '10 天未更新的项目应被标记');
-  assert.ok(risks.every((r) => r.reasons.every((x) => !x.label.includes('Infinity'))),
-    '回退后不应出现 Infinity');
+  assert.equal(rec.updatedAt, null);
+  assert.equal(rec.shootingDate, '2026-07-21');
+  assert.deepEqual(detectRisks([rec], 'huahuo', { asOf: ASOF }), []);
+  const risks = detectRisks([{ ...rec, revenueStatus: '待回款' }], 'huahuo', { asOf: ASOF });
+  assert.deepEqual(risks[0].reasons.map(item => item.code), ['unfinished', 'revenue_pending']);
+  assert.ok(allReasonLabels(risks).every(label => !label.includes('交付')));
   assert.ok(allReasonLabels(risks).every((l) => !l.includes('Infinity')));
 });
 
-test('不产生 Infinity（即便原始记录完全缺失更新时间字段）', () => {
-  // 极端情况：既无 updatedAt 也无 shootingDate —— 契约回退到 epoch，daysSince 巨大但仍有限。
+test('时间与业务状态全部缺失时不填默认日期、不推断待交付或待回款', () => {
   const raw = { id: 'h-empty', projectName: '无日期' };
   const rec = extractHuahuoRecord(raw);
-  assert.ok(rec.updatedAt, '即使无日期，updatedAt 也应被 normalizeDate 兜底填充');
-  const risks = detectRisks([rec], 'huahuo', { asOf: ASOF });
-  // 不应有任何原因文本包含 'Infinity'
-  assert.ok(allReasonLabels(risks).every((l) => !l.includes('Infinity')),
-    '任何情况下风险原因都不应含有 Infinity');
+  assert.equal(rec.updatedAt, null);
+  assert.equal(rec.shootingDate, null);
+  assert.equal(rec.revenueStatus, '未提供');
+  assert.equal(rec.deliveryStatus, '未提供');
+  const epoch = { ...rec, id: 'legacy', updatedAt: '1970-01-01T00:00:00.000Z' };
+  assert.deepEqual(detectRisks([rec, epoch], 'huahuo', { asOf: ASOF }), []);
 });
 
 test('不误判全部花火项目（近期且已交付/已回款的健康项目不报警）', () => {
@@ -86,8 +77,21 @@ test('不误判全部花火项目（近期且已交付/已回款的健康项目�
     stage: '后期中', deliveryStatus: '已交付', revenueStatus: '已回款', profitStatus: '盈利',
   });
   const risks = detectRisks([healthy, stale, noUpdate], 'huahuo', { asOf: ASOF });
-  // healthy 不应被标记；stale 与 noUpdate 应被标记 → 共 2 条，而非 3 条。
-  const ids = risks.map((r) => r.recordId);
-  assert.ok(!ids.includes('h-healthy'), '健康项目不应被误判为风险');
-  assert.strictEqual(risks.length, 2, '不应将全部花火项目误判为风险');
+  assert.deepEqual(risks.map(r => r.recordId), ['h-stale2']);
+});
+
+test('已关闭、明确标记测试和缺证据的旧状态不产生风险或经营计数', () => {
+  const raw = { projectName: '日常拍摄', stage: '执行中', deliveryStatus: '待交付', revenueStatus: '待回款' };
+  const records = [
+    extractHuahuoRecord({ ...raw, id: 'closed', stage: '已关闭' }),
+    extractHuahuoRecord({ ...raw, id: 'sandbox', projectName: 'TEST-内部验收' }),
+    extractHuahuoRecord({ ...raw, id: 'flag', 是否测试: '是' }),
+    { ...raw, id: 'old-defaults', statusUnverified: true },
+    extractHuahuoRecord({ id: 'missing', projectName: '客户活动', 交付状态: '待核实', 收款状态: '不确定' }),
+  ];
+  assert.deepEqual(detectRisks(records, 'huahuo', { asOf: ASOF }), []);
+  const counts = summarizeHuahuoRecords({ records });
+  assert.deepEqual([counts.active, counts.pendingDelivery, counts.revenuePending, counts.atRisk], [2, 0, 0, 0]);
+  const real = extractHuahuoRecord({ ...raw, id: 'real', stage: '已完成', statusEvidence: 'source', deliveryStatus: '已交付' });
+  assert.equal(detectRisks([real], 'huahuo', { asOf: ASOF })[0].recordId, 'real');
 });

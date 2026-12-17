@@ -1,6 +1,8 @@
-import { calendarLayout } from '../calendar-center.mjs?v=2.12.6';
-import { calendarEventCapabilities } from '../calendar-event.mjs?v=2.12.6';
-import { escapeHtml } from './view-utils.mjs?v=2.12.6';
+import { huahuoOrderNote } from '../source-evidence.mjs?v=2.12.7';
+import { calendarLayout } from '../calendar-center.mjs?v=2.12.7';
+import { calendarEventCapabilities } from '../calendar-event.mjs?v=2.12.7';
+import { dateKey } from '../calendar-range.mjs?v=2.12.7';
+import { escapeHtml } from './view-utils.mjs?v=2.12.7';
 
 const COMPANY_LABELS = { wanjia: '万嘉', huahuo: '花火', lingli: '玲丽', life: '个人', ceo: 'CEO' };
 const SOURCE_LABELS = {
@@ -9,16 +11,30 @@ const SOURCE_LABELS = {
 };
 const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
 
-function localDateTime(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
+const beijingClock = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+// Calendar drafts may still be datetime-local values, while stored events are UTC instants.
+export function beijingDateTimeInput(value) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value}T00:00:00+08:00`;
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value) ? `${value}+08:00` : value;
+}
+
+function calendarDate(value) {
+  if (!value) return null;
+  const date = new Date(beijingDateTimeInput(value));
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+export function localDateTime(value) {
+  const date = calendarDate(value);
+  return date ? `${dateKey(date)}T${beijingClock.format(date)}` : '';
 }
 
 function eventCard(event, syncStates = {}) {
-  const time = event.allDay ? '全天' : String(event.startAt || '').slice(11, 16);
+  const start = calendarDate(event.startAt);
+  const time = event.allDay ? '全天' : start ? beijingClock.format(start) : '';
   const capabilities = calendarEventCapabilities(event);
   const syncState = syncStates[event.id] || (capabilities.kind === 'external' ? 'readonly' : 'pending');
   return `<article class="calendar-event" data-company="${escapeHtml(event.company || 'ceo')}" data-source="${escapeHtml(event.source || 'local')}" data-calendar-event="${escapeHtml(event.id)}" ${capabilities.drag ? 'draggable="true"' : ''}>
@@ -31,7 +47,7 @@ function eventCard(event, syncStates = {}) {
   </article>`;
 }
 
-function renderGrid(layout, selection = {}, syncStates = {}) {
+function renderGrid(layout, selection = {}, syncStates = {}, today = '') {
   if (layout.view === 'list') {
     return `<div class="calendar-list">${layout.groups.map((group) => `<section><h3>${escapeHtml(group.date)}</h3>${group.events.map((event) => eventCard(event, syncStates)).join('')}</section>`).join('')}</div>`;
   }
@@ -39,11 +55,20 @@ function renderGrid(layout, selection = {}, syncStates = {}) {
   selection ||= {};
   const startDate = selection.startDate || '';
   const endDate = selection.endDate || startDate;
-  return `<div class="${className}">${layout.days.map((day, index) => {
+  const weekdays = layout.view === 'month'
+    ? WEEK_LABELS.map(label => `<span class="calendar-weekday">周${label}</span>`).join('')
+    : '';
+  return `<div class="${className}">${weekdays}${layout.days.map((day, index) => {
     const selected = startDate && day.date >= (startDate < endDate ? startDate : endDate)
       && day.date <= (startDate < endDate ? endDate : startDate);
     const dayClass = ['calendar-day', selected ? 'is-selected' : '', day.inMonth === false ? 'outside-month' : ''].filter(Boolean).join(' ');
-    return `<section class="${dayClass}" data-calendar-select-date="${escapeHtml(day.date)}" tabindex="0" data-calendar-drop-date="${escapeHtml(day.date)}"><header><span>${layout.view === 'week' ? `周${WEEK_LABELS[index]}` : ''}</span><strong>${escapeHtml(day.date.slice(5))}</strong></header><div>${day.events.map((event) => eventCard(event, syncStates)).join('') || '<span class="calendar-day-empty">无安排</span>'}</div></section>`;
+    const dateLabel = layout.view === 'month'
+      ? `<span class="calendar-month-prefix">${escapeHtml(day.date.slice(5, 8))}</span>${escapeHtml(day.date.slice(8))}`
+      : escapeHtml(day.date.slice(5));
+    const current = day.date === today ? ' aria-current="date"' : '';
+    const count = layout.view === 'month' && day.events.length
+      ? `<span class="calendar-day-count">${day.events.length} 项</span>` : '';
+    return `<section class="${dayClass}" data-calendar-select-date="${escapeHtml(day.date)}" tabindex="0" data-calendar-drop-date="${escapeHtml(day.date)}"${current} role="group" aria-label="${escapeHtml(day.date)}"><header><span>${layout.view === 'week' ? `周${WEEK_LABELS[index]}` : ''}</span><strong>${dateLabel}</strong></header>${count}<div>${day.events.map((event) => eventCard(event, syncStates)).join('') || '<span class="calendar-day-empty">无安排</span>'}</div></section>`;
   }).join('')}</div>`;
 }
 
@@ -71,6 +96,8 @@ function externalSourceStatus(state, fetchedAt) {
     cached: '外部日历暂用缓存',
     pending_configuration: '外部日历待配置',
     feishu_permission_denied: '飞书日历权限待检查',
+    busy_only: '飞书仅能查询忙闲，日程待授权',
+    owner_unverified: '本人日历来源待核验',
     authentication_required: '登录后同步外部日历',
     source_timeout: '外部日历连接超时',
     source_refresh_failed: '外部日历读取失败',
@@ -107,7 +134,7 @@ function option(value, selected, label) {
 
 function renderEditor(viewModel) {
   const draft = viewModel.calendarDraft || {};
-  const anchor = viewModel.calendarAnchor || new Date().toISOString().slice(0, 10);
+  const anchor = viewModel.calendarAnchor || dateKey(new Date());
   const kind = viewModel.calendarDraftKind || draft.kind || (draft.source === 'local_task' ? 'task' : 'calendar');
   const startAt = localDateTime(draft.startAt) || `${anchor}T09:00`;
   const endAt = localDateTime(draft.endAt) || `${anchor}T10:00`;
@@ -156,7 +183,7 @@ function renderEditor(viewModel) {
 
 function renderTrash(viewModel) {
   const rows = (viewModel.calendarTrash || []).filter((row) => ['calendar', 'tasks'].includes(row.entity));
-  return `<aside class="calendar-drawer calendar-trash-drawer" data-calendar-panel="trash" aria-label="日历回收站"><header><div><small>保留删除记录，恢复后自动同步</small><h2>任务与日程回收站</h2></div><button data-calendar-close aria-label="关闭">×</button></header><div class="calendar-trash-list">${rows.length ? rows.map((row) => `<article><div><strong>${row.entity === 'tasks' ? '任务' : '日程'} · ${escapeHtml(row.title || '未命名')}</strong><small>${escapeHtml(row.deletedAt || '')}</small></div><button data-calendar-restore="${escapeHtml(row.id)}" data-calendar-restore-entity="${escapeHtml(row.entity)}">恢复</button></article>`).join('') : '<p>回收站为空</p>'}</div></aside>`;
+  return `<aside class="calendar-drawer calendar-trash-drawer" data-calendar-panel="trash" aria-label="日历回收站"><header><div><small>保留删除记录，恢复后自动同步</small><h2>任务与日程回收站</h2></div><button data-calendar-close aria-label="关闭">×</button></header><div class="calendar-trash-list">${rows.length ? rows.map((row) => `<article><div><strong>${row.entity === 'tasks' ? '任务' : '日程'} · ${escapeHtml(row.title || '未命名')}</strong><small>${escapeHtml(localDateTime(row.deletedAt).replace('T', ' '))}</small></div><button data-calendar-restore="${escapeHtml(row.id)}" data-calendar-restore-entity="${escapeHtml(row.entity)}">恢复</button></article>`).join('') : '<p>回收站为空</p>'}</div></aside>`;
 }
 
 function renderDeleteConfirm(viewModel) {
@@ -187,7 +214,7 @@ function renderDaySheet(viewModel, layout) {
   const dayEvents = day?.events || [];
   return `<aside class="calendar-drawer calendar-day-sheet" data-calendar-panel="day-sheet" role="dialog" aria-modal="true" aria-labelledby="calendarDaySheetTitle">
     <header><div><small>已选日期</small><h2 id="calendarDaySheetTitle">${escapeHtml(date)}</h2></div><button data-calendar-day-sheet-close aria-label="关闭">×</button></header>
-    <div class="calendar-day-sheet-events">${dayEvents.length ? dayEvents.map((event) => eventCard(event, viewModel.calendarSyncStates || {})).join('') : '<p class="calendar-day-empty">当天暂无安排。</p>'}</div>
+    <div class="calendar-day-sheet-events">${dayEvents.length ? dayEvents.map((event) => eventCard(event, viewModel.calendarSyncStates || {})).join('') : `<p class="calendar-day-empty">${viewModel.externalCalendarState === 'synced' ? '当天暂无安排。' : '本地未见安排，外部日程待核验。'}</p>`}</div>
     <footer><button class="primary" data-calendar-day-create="${escapeHtml(date)}">＋ 新增安排</button></footer>
   </aside><div class="task-drawer-backdrop" data-calendar-day-sheet-close></div>`;
 }
@@ -201,6 +228,8 @@ export function renderCalendarHtml(viewModel = {}) {
     view: currentView,
     anchor: viewModel.calendarAnchor || new Date().toISOString(),
   });
+  const month = dateKey(viewModel.calendarAnchor || viewModel.today || new Date()).slice(0, 7);
+  const orderNote = huahuoOrderNote(viewModel.sources?.huahuo, month);
   const emptyState = externalCalendarState === 'synced'
     ? '<div class="v13-state" data-state="empty">当前时间范围没有日程。</div>'
     : externalCalendarState === 'pending_configuration'
@@ -214,10 +243,11 @@ export function renderCalendarHtml(viewModel = {}) {
       <div class="calendar-command-actions"><button data-calendar-sync>同步当前范围</button><button data-calendar-trash>回收站</button><button class="primary" data-calendar-capture>＋ 新增安排</button></div>
     </header>
     <nav class="calendar-quick-filters" aria-label="日历筛选">${[['all','全部'],['task','任务'],['schedule','日程'],['wanjia','万嘉'],['huahuo','花火'],['lingli','玲丽'],['life','个人']].map(([value, label]) => `<button data-calendar-filter="${value}" class="${(viewModel.calendarFilter || 'all') === value ? 'active' : ''}">${label}</button>`).join('')}</nav>
+    ${orderNote ? `<p class="company-proof-note" data-calendar-order-note>${escapeHtml(orderNote)}</p>` : ''}
     <div class="calendar-layer-filters"><label><input type="checkbox" data-calendar-layer="focus" ${viewModel.showFocus ? 'checked' : ''}>专注记录</label><span>重要日期已移至工作首页与生活首页</span>${externalSourceStatus(externalCalendarState, viewModel.externalCalendarFetchedAt)}${reminderStatus(viewModel.notificationState)}<span>${viewModel.calendarSyncState === 'loading' ? '正在同步…' : '本地优先 · 云端同步'}</span></div>
     ${conflicts.length ? `<div class="calendar-conflict">发现 ${conflicts.length} 组时间冲突，请优先调整。</div>` : ''}
-    ${renderGrid(layout, viewModel.calendarSelection, viewModel.calendarSyncStates || {})}
-    ${events.length ? '' : emptyState}
+    ${renderGrid(layout, viewModel.calendarSelection, viewModel.calendarSyncStates || {}, viewModel.today)}
+    ${(layout.days || layout.groups || []).some(day => day.events?.length) ? '' : emptyState}
     ${renderDaySheet(viewModel, layout)}
     ${renderCalendarPanel(viewModel)}
   </div>`;

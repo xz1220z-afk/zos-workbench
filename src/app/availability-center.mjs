@@ -1,3 +1,4 @@
+import { excludedHuahuoProject, projectDate } from './source-evidence.mjs?v=2.12.7';
 function uniqueStrings(value) {
   const values = Array.isArray(value) ? value : value == null || value === '' ? [] : [value];
   return [...new Set(values.flatMap((item) => String(item || '').split(/[、,，;；]/)).map((item) => item.trim()).filter(Boolean))];
@@ -5,7 +6,7 @@ function uniqueStrings(value) {
 
 function dateKey(value) {
   if (!value) return null;
-  const text = String(value);
+  const text = String(projectDate(value, true) ?? value);
   if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
@@ -27,7 +28,7 @@ export function queryAvailability(records = [], options = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate) {
     throw new Error('valid availability date range is required');
   }
-  const selected = records.filter((record) => inRange(record, startDate, endDate)).map((record) => ({
+  const selected = records.filter((record) => !excludedHuahuoProject(record) && inRange(record, startDate, endDate)).map((record) => ({
     ...record,
     members: uniqueStrings(record.members),
     roles: uniqueStrings(record.roles),

@@ -1,4 +1,4 @@
-import { applyRemoteSnapshot, resolveConflict, toCloudRow } from '../sync-engine.mjs?v=2.12.6';
+import { applyRemoteSnapshot, resolveConflict, toCloudRow } from '../sync-engine.mjs?v=2.12.7';
 
 function required(value, name) {
   if (!value) throw new Error(`${name} is required`);
@@ -37,7 +37,9 @@ export function createSyncController(config = {}) {
   let queuedTimer = null;
   let activeSync = null;
   let activeRequest = null;
+  const activeResolutions = new Set();
   let followUpReason = null;
+  let localChanges = 0;
   let retryTimer = null;
   let stopped = false;
   let status = {
@@ -51,7 +53,7 @@ export function createSyncController(config = {}) {
   }
 
   function clearRetry() {
-    if (retryTimer) clock.clearTimeout(retryTimer);
+    if (retryTimer != null) clock.clearTimeout(retryTimer);
     retryTimer = null;
   }
 
@@ -86,6 +88,7 @@ export function createSyncController(config = {}) {
       try {
         const remoteRows = await transport.pull(userId, { signal: request.signal });
         request.signal.throwIfAborted();
+        const snapshotChanges = localChanges;
         const result = applyRemoteSnapshot({
           local: readSyncState() || {},
           remoteRows,
@@ -98,10 +101,11 @@ export function createSyncController(config = {}) {
         request.signal.throwIfAborted();
         saveBaseRevisions(result.baseRevisions);
         if (conflicts.length) onConflict(conflicts.slice());
+        const pendingEdits = localChanges - snapshotChanges;
         updateStatus({
-          phase: conflicts.length ? 'needs-attention' : 'complete', reason,
+          phase: conflicts.length ? 'needs-attention' : pendingEdits ? 'pending' : 'complete', reason,
           conflicts: conflicts.length, uploads: result.uploads.length,
-          attempts: 0, pendingUploads: conflicts.length, lastSuccessAt: now(), nextRetryAt: null, safeCode: null,
+          attempts: 0, pendingUploads: conflicts.length + pendingEdits, lastSuccessAt: now(), nextRetryAt: null, safeCode: null,
         });
         return result;
       } catch (error) {
@@ -110,7 +114,12 @@ export function createSyncController(config = {}) {
           queueRetry(reason);
         }
         throw error;
-      } finally {
+      }
+    })();
+    try {
+      return await activeSync;
+    } finally {
+      if (activeRequest === request) {
         activeRequest = null;
         activeSync = null;
         if (followUpReason && !stopped) {
@@ -119,14 +128,18 @@ export function createSyncController(config = {}) {
           schedule(reason, 0);
         }
       }
-    })();
-    return activeSync;
+    }
   }
 
   function schedule(reason, delay = 0) {
-    if (queuedTimer) clock.clearTimeout(queuedTimer);
+    if (queuedTimer != null) clock.clearTimeout(queuedTimer);
     queuedTimer = clock.setTimeout(async () => {
       queuedTimer = null;
+      // Joining an active upload would lose edits made after its snapshot.
+      if (activeSync) {
+        followUpReason = reason;
+        return;
+      }
       try { await sync(reason); } catch { /* surfaced through onStatus */ }
     }, delay);
   }
@@ -136,6 +149,7 @@ export function createSyncController(config = {}) {
     if (visibility?.visibilityState === 'visible') schedule('visibility', 0);
   };
   const localChangeHandler = () => {
+    localChanges++;
     updateStatus({
       phase: isOnline() ? 'pending' : 'offline', reason: 'local-change',
       pendingUploads: status.pendingUploads + 1,
@@ -165,11 +179,15 @@ export function createSyncController(config = {}) {
     stop() {
       stopped = true;
       activeRequest?.abort();
+      for (const request of activeResolutions) request.abort();
+      activeResolutions.clear();
+      activeRequest = null;
+      activeSync = null;
       started = false;
       eventTarget?.removeEventListener?.('online', onlineHandler);
       eventTarget?.removeEventListener?.('zos:local-change', localChangeHandler);
       visibility?.removeEventListener?.('visibilitychange', visibilityHandler);
-      if (queuedTimer) clock.clearTimeout(queuedTimer);
+      if (queuedTimer != null) clock.clearTimeout(queuedTimer);
       queuedTimer = null;
       followUpReason = null;
       clearRetry();
@@ -186,16 +204,25 @@ export function createSyncController(config = {}) {
       return { ...status };
     },
     async resolve(conflictId, choice, merged = null) {
+      if (stopped) throw new Error('sync_stopped');
       const conflict = conflicts.find((item) => item.id === conflictId);
       if (!conflict) throw new Error('conflict not found');
       const record = resolveConflict(conflict, choice, { now: now(), deviceId, merged });
       const nextState = replaceRecord(readState() || {}, conflict.entityType, record);
-      writeState(nextState);
-      await transport.upsert([toCloudRow({ userId, entityType: conflict.entityType, record })]);
+      const request = new AbortController();
+      activeResolutions.add(request);
+      try {
+        writeState(nextState);
+        request.signal.throwIfAborted();
+        await transport.upsert([toCloudRow({ userId, entityType: conflict.entityType, record })], { signal: request.signal });
+        request.signal.throwIfAborted();
+      } finally {
+        activeResolutions.delete(request);
+      }
       const baseRevisions = { ...(loadBaseRevisions() || {}), [conflict.id]: record.revision };
       saveBaseRevisions(baseRevisions);
       conflicts = conflicts.filter((item) => item.id !== conflictId);
-      updateStatus({ phase: 'conflict-resolved', reason: choice, conflictId, conflicts: conflicts.length, pendingUploads: 0 });
+      updateStatus({ phase: 'conflict-resolved', reason: choice, conflictId, conflicts: conflicts.length, pendingUploads: conflicts.length });
       return record;
     },
   };

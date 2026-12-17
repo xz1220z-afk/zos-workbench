@@ -1,5 +1,6 @@
-import { escapeHtml } from './view-utils.mjs?v=2.12.6';
-import { buildWanjiaOpsNavigation } from '../wanjia-ops-navigation.mjs?v=2.12.6';
+import { formatBeijingReadTime, formatBusinessDate } from '../value-utils.mjs?v=2.12.7';
+import { escapeHtml } from './view-utils.mjs?v=2.12.7';
+import { buildWanjiaOpsNavigation } from '../wanjia-ops-navigation.mjs?v=2.12.7';
 
 function safe(value, fallback = '待同步') {
   return value === null || value === undefined || value === '' ? fallback : escapeHtml(String(value));
@@ -21,13 +22,22 @@ function binaryOptions(selected) {
   return option('all', '全部', selected) + option('yes', '是', selected) + option('no', '否', selected);
 }
 
+function matchNote(scope) {
+  if (!scope) return '';
+  const coverage = scope.total == null ? `已匹配 ${scope.matched} 家，林客导出总数待核验`
+    : `已匹配 ${scope.matched} / ${scope.total} 家`
+      + (scope.excluded ? `，另 ${scope.excluded} 家未匹配，支付差额 ${money(scope.excludedPayment)}` : '');
+  return `<p class="company-proof-note">${escapeHtml(coverage)}。支付 GMV 仅含匹配商户。</p>`;
+}
+
 function statusPanel(status = {}) {
   const tableText = status.sourceTables?.length ? status.sourceTables.join('、') : '尚未声明今日校验表';
   const missingText = status.missingPreferredTables?.length
     ? `<small class="wanjia-source-gap">尚未发现：${escapeHtml(status.missingPreferredTables.join('、'))}；相关指标继续显示待同步。</small>` : '';
   return `<section class="wanjia-status-panel" data-state="${escapeHtml(status.state || 'pending_sync')}">
     <div><span class="v14-kicker">WANJIA DATA TRUST</span><h2>万嘉本地生活运营总控台</h2><p>${escapeHtml(status.message || '今日经营数据待同步。')}</p></div>
-    <dl><div><dt>数据来源</dt><dd>${safe(status.sourceLabel)}</dd></div><div><dt>数据日期</dt><dd>${safe(status.dataDate)}</dd></div><div><dt>最后同步</dt><dd>${safe(status.lastSyncedAt)}</dd></div><div><dt>同步状态</dt><dd>${safe(status.label)}</dd></div><div><dt>数据可信</dt><dd>${status.trustworthy ? '可用于运营参考' : '暂不可作为今日事实'}</dd></div>${status.latestRecordCount == null ? '' : `<div><dt>最近有效批次</dt><dd>${safe(status.latestRecordCount)} 条</dd></div>`}</dl>
+    <dl><div><dt>数据来源</dt><dd>${safe(status.sourceLabel)}</dd></div><div><dt>数据截至</dt><dd>${formatBusinessDate(status.dataDate)}</dd></div><div><dt>最近读取</dt><dd>${formatBeijingReadTime(status.lastReadAt)}</dd></div><div><dt>同步状态</dt><dd>${safe(status.label)}</dd></div><div><dt>数据可信</dt><dd>${status.trustworthy ? '可用于今日运营参考' : status.isLatestCompleteDay ? '可用于该业务日复盘' : '暂不可作为今日事实'}</dd></div>${status.latestRecordCount == null ? '' : `<div><dt>最近有效批次</dt><dd>${safe(status.latestRecordCount)} 条</dd></div>`}</dl>
+    ${matchNote(status.scope)}
     <small>本次校验表：${escapeHtml(tableText)}</small>${missingText}
   </section>`;
 }
@@ -44,6 +54,11 @@ function kpiGrid(kpis = []) {
 function historicalPanel(reference) {
   if (!reference) return '';
   return `<details class="wanjia-history-reference"><summary>查看历史快照（仅供历史参考）</summary><div><span>数据日期：${safe(reference.dataDate, '未知')}</span><span>商家总数：${safe(reference.totalMerchants, '未记录')}</span><span>动销商家：${safe(reference.activeMerchants, '未记录')}</span><span>支付 GMV：${money(reference.paymentGmv)}</span></div></details>`;
+}
+
+function latestCompleteDayPanel(reference) {
+  if (!reference) return '';
+  return `<section class="wanjia-history-reference" aria-label="最近匹配批次"><strong>最近匹配批次</strong><div><span>数据截至 ${formatBusinessDate(reference.dataDate)}</span><span>匹配商户 ${safe(reference.totalMerchants)} 家</span><span>动销商家 ${safe(reference.activeMerchants, '待核验')}</span><span>支付 GMV ${money(reference.paymentGmv)}</span></div></section>`;
 }
 
 function historyFilterOptions(rows = []) {
@@ -189,7 +204,7 @@ function growthReviewPanel(model) {
 }
 
 function dataAnalysisPanel(model) {
-  return `<section class="wanjia-context-panel" data-pane="data_analysis"><div class="wanjia-context-intro"><span class="v14-kicker">DATA ANALYSIS</span><h3>数据分析</h3><p>历史快照、范围查询与口径说明只在这里查看；不会被误认为今天的经营结果。</p></div>${historySection(model.history)}${historicalPanel(model.historicalReference)}</section>`;
+  return `<section class="wanjia-context-panel" data-pane="data_analysis"><div class="wanjia-context-intro"><span class="v14-kicker">DATA ANALYSIS</span><h3>数据分析</h3><p>历史快照、范围查询与口径说明只在这里查看；不会被误认为今天的经营结果。</p></div>${latestCompleteDayPanel(model.latestCompleteDay)}${historySection(model.history)}${historicalPanel(model.historicalReference)}</section>`;
 }
 
 function activePanel(model) {

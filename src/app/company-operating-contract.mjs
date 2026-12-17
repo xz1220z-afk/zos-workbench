@@ -1,3 +1,4 @@
+import { evidenceSummary } from './source-evidence.mjs?v=2.12.7';
 const COMPANY_NAMES = Object.freeze({
   wanjia: '万嘉网络',
   huahuo: '花火影像',
@@ -24,7 +25,8 @@ function sourceHealth(payload) {
     state,
     safeCode: payload.safeCode || null,
     updatedAt: payload.fetchedAt || payload.updatedAt || null,
-    recordCount: Array.isArray(records) ? records.length : null,
+    recordCount: Number.isSafeInteger(payload.health?.recordCount) && payload.health.recordCount >= 0
+      ? payload.health.recordCount : Array.isArray(records) ? records.length : null,
   };
 }
 
@@ -57,7 +59,9 @@ function baseCompany(company, payload) {
 
 function buildWanjia(payload) {
   const company = baseCompany('wanjia', payload);
-  const summary = payload?.summary || {};
+  const status = payload?.dataStatus;
+  const summary = status && (status.state !== 'realtime_validated' || status.validation !== 'passed')
+    ? {} : payload?.summary || {};
   company.businessVolume = metric(summary.paymentGmv);
   company.operations.total = metric(summary.totalMerchants);
   company.operations.active = metric(summary.activeMerchants);
@@ -66,7 +70,7 @@ function buildWanjia(payload) {
 
 function buildHuahuo(payload) {
   const company = baseCompany('huahuo', payload);
-  const summary = payload?.summary || {};
+  const summary = evidenceSummary('huahuo', payload) || {};
   company.businessVolume = metric(summary.contractAmount);
   company.finance.cashIn = metric(summary.receivedAmount);
   company.finance.outstanding = metric(summary.outstandingAmount);
@@ -77,7 +81,7 @@ function buildHuahuo(payload) {
 
 function buildLingli(payload) {
   const company = baseCompany('lingli', payload);
-  const summary = payload?.summary || {};
+  const summary = evidenceSummary('lingli', payload) || {};
   company.finance.cashIn = metric(summary.received);
   company.finance.cost = metric(summary.cost);
   company.finance.grossProfit = metric(summary.grossProfit);

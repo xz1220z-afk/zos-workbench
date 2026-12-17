@@ -1,7 +1,7 @@
 const DEFAULT_TITLES = Object.freeze({
   dashboard: 'CEO 指挥中心', decisions: '待我决策', today: '今日行动',
   'local-life': '万嘉网络', 'spark-media': '花火影像', enterprise: '企业项目',
-  targets: '经营目标', health: '数据健康', 'zos-brain': 'ZOS 企业大脑',
+  targets: '经营目标', health: '异常中心', 'zos-brain': 'ZOS 企业大脑',
   risk: '风险中心', inbox: '收集箱', tasks: '任务', privacy: '隐私与数据', settings: '设置',
   life: '生活首页', lingli: '玲丽教育', calendar: '日历中心', intelligence: '情报中心',
   search: '全局搜索', relations: '关系与跟进', reviews: '复盘中心',

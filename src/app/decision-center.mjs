@@ -1,5 +1,6 @@
-import { createRecord as defaultCreateRecord, touchRecord as defaultTouchRecord } from '../data-model.mjs?v=2.12.6';
-import { humanText } from './value-utils.mjs?v=2.12.6';
+import { createRecord as defaultCreateRecord, touchRecord as defaultTouchRecord } from '../data-model.mjs?v=2.12.7';
+import { humanText } from './value-utils.mjs?v=2.12.7';
+import { hasUnfinished, isDone, isHighRisk, isRevenuePending } from '../risk-detector.mjs?v=2.12.7';
 
 const TRANSITIONS = Object.freeze({
   open: new Set(['approved', 'rejected', 'deferred', 'pending_resolution']),
@@ -11,6 +12,8 @@ const TRANSITIONS = Object.freeze({
 });
 
 const CEO_CATEGORIES = new Set(['high_risk', 'revenue_pending', 'write_approval']);
+const PROJECT_RISK_CATEGORIES = new Set(['unfinished', 'revenue_pending', 'high_risk', 'stale', 'stuck']);
+export const RISK_FOLLOW_UP = '请核对负责人、下一步和完成时间';
 const CEO_FACT_PATTERN = /价格|报价|回款|收款|亏损|高风险|资源(?:投入|增派|调整)|增派资源|重大交付|交付延期|延期交付|CEO|朱帅|拍板|确认执行|审批|批准/i;
 
 function requiredText(value, name) {
@@ -19,10 +22,52 @@ function requiredText(value, name) {
   return text;
 }
 
+// Match only the risk engine's own records. User notes, ad-hoc decisions and
+// manually chosen scopes must survive a refresh even when the project is absent.
+export function isGeneratedProjectRisk(item) {
+  return item.source === 'huahuo' && Boolean(humanText(item.sourceRecordId)) && PROJECT_RISK_CATEGORIES.has(item.category)
+    && item.id === decisionKey(item) && item.recommendedAction === RISK_FOLLOW_UP;
+}
+
+function projectReviewReason(item, record, sourceLoaded) {
+  if (!sourceLoaded) return '项目数据尚未读取，等待核对来源。';
+  if (!record) return '本批未匹配到原项目，请核对项目编号。';
+  if (isDone(record, 'huahuo')) return '项目已关闭、已结束或标记为测试，请核对原记录。';
+  if (isHighRisk(record, 'huahuo') && /高风险/.test(item.factSummary)) return '';
+  if (item.category === 'high_risk') return '当前项目未标记高风险，请复核原提示。';
+  const mentionsPayment = item.category === 'revenue_pending' || /回款 \/ 收款待处理/.test(item.factSummary);
+  if (mentionsPayment && !isRevenuePending(record, 'huahuo')) {
+    return record.statusUnverified
+      ? '旧版交付与回款状态缺少依据，请核对订单和收款记录。'
+      : '当前项目没有待回款依据，请核对订单与收款记录。';
+  }
+  if (item.category === 'unfinished' && !hasUnfinished(record, 'huahuo')) {
+    return '当前项目没有未完成事项的依据，请核对交付记录。';
+  }
+  return '';
+}
+
+// The source has already gone through normalizeSourceFacts in the operating loop.
+// Keep the display-only reason out of JSON, record spreads and undo snapshots.
+export function projectDecisionEvidence(items = [], huahuoSource) {
+  const payload = huahuoSource?.records;
+  const rows = Array.isArray(payload) ? payload : payload?.records;
+  const loaded = Array.isArray(rows);
+  const projects = new Map((loaded ? rows : []).map(row => [String(row.sourceRecordId || row.id), row]));
+  return (Array.isArray(items) ? items : []).map(item => {
+    if (item.status !== 'open' || item.requiresCeoDecision != null || item.decisionScope
+        || !isGeneratedProjectRisk(item)) return item;
+    const reason = projectReviewReason(item, projects.get(String(item.sourceRecordId)), loaded);
+    const projected = item.verificationReason ? { ...item } : item;
+    return reason ? Object.defineProperty({ ...projected }, 'verificationReason', { value: reason }) : projected;
+  });
+}
+
 export function classifyDecision(item = {}) {
   if (item.status !== 'open') return 'history';
   if (item.requiresCeoDecision === false || item.decisionScope === 'owner') return 'follow_up';
   if (item.requiresCeoDecision === true || item.decisionScope === 'ceo') return 'ceo';
+  if (item.verificationReason) return 'follow_up';
   if (CEO_CATEGORIES.has(String(item.category || '').trim())) return 'ceo';
   const evidence = [item.factSummary, item.title, item.recommendedAction]
     .map((value) => humanText(value, ''))
@@ -204,6 +249,11 @@ export function reconcileDecisions(existing = [], currentItems = [], options = {
     const key = decisionKey(decision);
     existingKeys.add(key);
     const candidate = currentByKey.get(key);
+
+    if (options.preserveDecision?.(decision)) {
+      reconciled.push(decision);
+      continue;
+    }
 
     if (!candidate) {
       if (decision.status === 'open' && sourceCoverage) {

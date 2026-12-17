@@ -40,7 +40,10 @@ test('page-scoped models leave unrelated expensive domains unbuilt', () => {
 test('startup and the focus ticker never rebuild the whole workspace model', () => {
   const startBlock = app.slice(app.indexOf('async function start()'), app.indexOf('function stop()', app.indexOf('async function start()')));
   assert.match(startBlock, /return pageViewModel\(activePageId\(\)\)/);
-  assert.match(startBlock, /if \(activePageId\(\) !== 'focus'\) return/);
+  assert.match(startBlock, /const page = activePageId\(\);\s*if \(page !== 'focus'\) return checkDisplayedAge\(page\);/);
+  const ageCheck = app.slice(app.indexOf('function checkDisplayedAge('),app.indexOf('function renderMobileAiSheet('));
+  assert.match(ageCheck,/if \(status\?\.staleReason !== paintedExpiry\) renderAll\(\);/);
+  assert.doesNotMatch(ageCheck, /(?:viewModel|pageViewModel)\(/);
   assert.match(startBlock, /const model = pageViewModel\('focus'\)/);
   assert.doesNotMatch(startBlock, /const model = viewModel\(\)/);
   assert.doesNotMatch(startBlock, /return viewModel\(\)/);

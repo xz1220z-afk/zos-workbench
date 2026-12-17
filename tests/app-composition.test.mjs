@@ -258,7 +258,11 @@ test('rendering from a legacy-only route does not repaint modular workspace page
 });
 
 test('application badge counts only decisions that require CEO judgment', async () => {
-  const document = renderDocument();
+  const document = activePageDocument('dashboard');
+  let tick, visible;
+  document.defaultView = {setInterval(fn) { tick = fn; return 1; }, clearInterval() {}};
+  document.addEventListener = (name, fn) => { if (name === 'visibilitychange') visible = fn; };
+  let clock = '2026-12-11T01:24:00Z';
   const operatingLoop = {
     async refresh() {}, confirmTargets() {}, ensureDailyBrief() { return null; },
     getState() {
@@ -273,6 +277,11 @@ test('application badge counts only decisions that require CEO judgment', async 
     },
   };
   const app = createCeoOsApplication({
+    now: () => clock,
+    autoRefreshFactory: ({ onStatus, refreshAll }) => ({
+      start() {}, stop() {},
+      async refresh(reason) { await refreshAll(reason); onStatus({ phase: 'idle', lastSuccessAt: '2026-12-11T01:23:00Z' }); },
+    }),
     document,
     storage: { getItem: () => 'device-1', setItem() {} },
     store: fakeStore(),
@@ -284,6 +293,31 @@ test('application badge counts only decisions that require CEO judgment', async 
 
   assert.equal(document.nodes.get('decisionBadge').textContent, '1');
   assert.equal(document.nodes.get('decisionBadge').style.display, '');
+  clock = '2026-12-11T01:53:00Z';
+  document.visibilityState = 'hidden';
+  tick();
+  assert.equal(document.nodes.get('decisionBadge').textContent, '1');
+  document.visibilityState = 'visible';
+  visible();
+  assert.equal(app.runtime.autoRefresh.phase, 'idle');
+  assert.equal(app.viewModel().autoRefresh.phase, 'stale');
+  assert.equal(app.viewModel().homePresence.title, '今日数据待核验');
+  assert.equal(document.nodes.get('decisionBadge').textContent, '');
+  assert.equal(document.nodes.get('decisionBadge').style.display, 'none');
+  app.runtime.autoRefresh = {phase:'idle',lastSuccessAt:clock};
+  app.render();
+  assert.equal(document.nodes.get('decisionBadge').textContent, '1');
+  clock = '2026-12-11T02:23:00Z';
+  tick();
+  assert.equal(document.nodes.get('decisionBadge').textContent, '');
+  const rendered = document.writes.get('ceoDashboardRoot');
+  tick();
+  assert.equal(document.writes.get('ceoDashboardRoot'), rendered);
+  app.runtime.autoRefresh = { phase: 'partial', succeeded: ['calendar'], failed: [{ source: 'projects' }] };
+  app.render();
+  assert.equal(document.nodes.get('decisionBadge').textContent, '');
+  assert.equal(document.nodes.get('decisionBadge').style.display, 'none');
+  app.stop();
 });
 
 test('decision actions persist, move between queues and undo as a newer revision', async () => {
@@ -494,7 +528,7 @@ test('service worker caches the complete transitive browser module graph', async
     'src/app/auto-refresh-controller.mjs',
     'src/app/daily-digest.mjs',
   ]) assert.match(serviceWorker, new RegExp(asset.replaceAll('.', '\\.')), `${asset} must be cached`);
-  assert.match(serviceWorker, /asset\.endsWith\('\.mjs'\) \? `\$\{asset\}\?v=2\.12\.6`/);
+  assert.match(serviceWorker, /asset\.endsWith\('\.mjs'\) \? `\$\{asset\}\?v=2\.12\.7`/);
 });
 
 test('Wanjia operations keeps legacy numbers historical and opens only a merchant task draft', () => {
@@ -545,8 +579,8 @@ test('the shell captures raw pre-upgrade state before either application module 
   const html = await readFile(new URL('index.html', root), 'utf8');
   const capture = html.indexOf('window.__ZOS_PRE_UPGRADE_RAW__');
   assert.ok(capture >= 0);
-  assert.ok(capture < html.indexOf('src/legacy-app.mjs?v=2.12.6'));
-  assert.ok(capture < html.indexOf('src/app.mjs?v=2.12.6'));
+  assert.ok(capture < html.indexOf('src/legacy-app.mjs?v=2.12.7'));
+  assert.ok(capture < html.indexOf('src/app.mjs?v=2.12.7'));
 });
 
 test('enabled closed-app reminders synchronize current tasks calendar deadlines and daily digests', async () => {

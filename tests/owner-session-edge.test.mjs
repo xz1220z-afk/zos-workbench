@@ -50,6 +50,17 @@ test('owner session edge function is identity-only and JWT protected', async () 
   assert.match(config, /\[functions\.zos-auth-session\][\s\S]*?verify_jwt\s*=\s*true/);
 });
 
+test('a gateway 401 without an application error code remains a definitive refusal and cannot be cached',async()=>{
+  const client=createOwnerSessionClient({url:'https://demo.invalid',anonKey:'public',
+    fetchImpl:async(_url,init)=>{
+      assert.equal(init.cache,'no-store');
+      assert.equal(init.redirect,'error');
+      assert.equal(init.signal.aborted,false);
+      return new Response('{"message":"do-not-propagate"}',{status:401});
+    }});
+  await assert.rejects(client.verify('fake'),error=>error.status===401 && error.message==='owner_session_failed');
+});
+
 test('verification failures carry the numeric status without exposing server text', async()=>{
   for(const status of [403,503]){
     const client=createOwnerSessionClient({url:'https://example.invalid',anonKey:'public-key',

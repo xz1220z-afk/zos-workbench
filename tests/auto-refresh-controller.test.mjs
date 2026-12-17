@@ -203,3 +203,151 @@ test('network loss publishes offline immediately and an in-flight result cannot 
   assert.equal(controller.getStatus().lastSuccessAt, null);
   controller.stop();
 });
+
+test('a stopped refresh cannot block, clear or publish over a restarted controller', async () => {
+  const old = deferred();
+  const current = deferred();
+  let calls = 0;
+  const c = createAutoRefreshController({
+    clock: makeClock(1_000), eventTarget: new EventTarget(), visibility: makeVisibility(),
+    refreshAll: () => ++calls === 1 ? old.promise : current.promise,
+  });
+  c.start();
+  const stale = c.refresh('stale').catch(() => {});
+  await Promise.resolve();
+  c.stop();
+  c.start();
+  const fresh = c.refresh('new');
+  await Promise.resolve();
+  old.reject(new Error('late'));
+  await stale;
+  assert.equal(calls, 2);
+  assert.equal(c.getStatus().reason, 'new');
+  assert.equal(c.refresh('observer'), fresh);
+  current.resolve({ succeeded: ['calendar'] });
+  assert.equal((await fresh).phase, 'idle');
+  c.stop();
+});
+
+test('recovery during a pending failed probe schedules exactly one new probe', async () => {
+  const first = deferred();
+  const eventTarget = new EventTarget();
+  let checks = 0;
+  let refreshes = 0;
+  const c = createAutoRefreshController({
+    eventTarget, visibility: makeVisibility(), clock: makeClock(), isOnline: () => false,
+    checkConnection: () => ++checks === 1 ? first.promise : true,
+    refreshAll: () => { refreshes++; return { succeeded: ['calendar'] }; },
+  });
+  c.start();
+  const boot = c.refresh('startup');
+  await Promise.resolve();
+  eventTarget.dispatchEvent(new Event('online'));
+  eventTarget.dispatchEvent(new Event('online'));
+  first.resolve(false);
+  await boot;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(checks, 2);
+  assert.equal(refreshes, 1);
+  assert.equal(c.getStatus().phase, 'idle');
+  c.stop();
+});
+
+test('when a probe proves reachability, a source error is not labeled as offline', async () => {
+  const c = createAutoRefreshController({
+    checkConnection: async () => true, isOnline: () => false,
+    refreshAll: async () => { throw new Error('redacted'); },
+  });
+  await assert.rejects(c.refresh(), /refresh_failed/);
+  assert.equal(c.getStatus().phase, 'partial');
+});
+
+test('hidden reconnect waits for visibility even when the previous success is recent', async () => {
+  const visibility = makeVisibility();
+  const eventTarget = new EventTarget();
+  const clock = makeClock(1_000);
+  const calls = [];
+  const c = createAutoRefreshController({
+    clock, now: clock.now, visibility, eventTarget,
+    refreshAll: async (reason) => { calls.push(reason); return { succeeded: ['calendar'] }; },
+  });
+  c.start();
+  await c.refresh('startup');
+  visibility.visibilityState = 'hidden';
+  eventTarget.dispatchEvent(new Event('online'));
+  await Promise.resolve();
+  assert.deepEqual(calls, ['startup']);
+  visibility.visibilityState = 'visible';
+  visibility.dispatchEvent(new Event('visibilitychange'));
+  await Promise.resolve();
+  assert.deepEqual(calls, ['startup', 'visibility']);
+  c.stop();
+});
+
+test('offline in flight invalidates late success only after an endpoint recheck', async () => {
+  for (const reachable of [false, true]) {
+    const eventTarget = new EventTarget();
+    const pending = deferred(), reading = deferred();
+    const clock = makeClock(1_000);
+    let probes = 0, reads = 0;
+    const c = createAutoRefreshController({
+      eventTarget, clock, now: clock.now, visibility: makeVisibility(),
+      isOnline: () => false,
+      checkConnection: () => ++probes === 1 || reachable,
+      refreshAll: () => { reads++; reading.resolve(); return pending.promise; },
+    });
+    c.start();
+    const p = c.refresh();
+    await reading.promise;
+    eventTarget.dispatchEvent(new Event('offline'));
+    eventTarget.dispatchEvent(new Event('offline'));
+    pending.resolve({succeeded:['calendar']});
+    const result = await p;
+    assert.equal(result.phase, reachable ? 'idle' : 'offline');
+    assert.equal(result.lastSuccessAt, reachable ? new Date(1000).toISOString() : null);
+    assert.equal(probes, 2);
+    assert.equal(reads, 1);
+    c.stop();
+  }
+});
+
+test('a result with no source outcomes cannot clear errors or reuse an old success as fresh evidence', async () => {
+  const clock = makeClock(1_000);
+  const responses = [{succeeded:['sync']}, {}, {succeeded:[],failed:[]}];
+  const c = createAutoRefreshController({ clock, now:clock.now, refreshAll: () => responses.shift() });
+  await c.refresh();
+  for (let i=0; i<2; i++) {
+    await clock.advance(1_000);
+    const s = await c.refresh();
+    assert.equal(s.phase, 'partial');
+    assert.deepEqual(s.failed,[{source:'all',safeCode:'refresh_failed'}]);
+    assert.equal(s.lastSuccessAt, new Date(1000).toISOString());
+    assert.equal(s.lastCompletedAt, new Date(clock.now()).toISOString());
+  }
+});
+
+test('restoring a stale tab from back-forward cache refreshes only once and respects teardown', async () => {
+  const clock = makeClock(1_000), eventTarget = new EventTarget(), visibility = makeVisibility();
+  let calls=0;
+  const c = createAutoRefreshController({
+    eventTarget, visibility, clock, now:clock.now, jitterMs:0,
+    refreshAll: () => {calls++; return {succeeded:['calendar']};},
+  });
+  c.start();
+  await c.refresh();
+  const restore = () => eventTarget.dispatchEvent(Object.assign(new Event('pageshow'), {persisted:true}));
+  restore();
+  assert.equal(calls,1);
+  await clock.advance(6*60_000);
+  restore();
+  await Promise.resolve();
+  assert.equal(calls,2);
+  visibility.dispatchEvent(new Event('visibilitychange'));
+  await c.refresh('observe');
+  assert.equal(calls,2);
+  c.stop();
+  await clock.advance(6*60_000);
+  restore();
+  await Promise.resolve();
+  assert.equal(calls,2);
+});

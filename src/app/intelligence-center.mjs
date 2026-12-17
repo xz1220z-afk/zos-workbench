@@ -15,6 +15,7 @@ function requiredText(value, name) {
 }
 
 function validDate(value) {
+  if (value == null || value === '') return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
@@ -22,12 +23,13 @@ function validDate(value) {
 export function normalizeIntelligenceItem(input = {}) {
   const relevantCompanies = [...new Set((input.relevantCompanies || input.relevant_companies || [])
     .map((value) => String(value).toLowerCase()).filter((value) => COMPANIES.has(value)))];
-  const score = Number(input.score);
+  const score = input.score == null || input.score === '' ? NaN : Number(input.score);
   return {
     externalId: requiredText(input.externalId || input.external_id || input.id, 'externalId'),
     title: requiredText(input.title, 'title'),
     sourceName: requiredText(input.sourceName || input.source_name || '待核对来源', 'sourceName'),
     sourceUrl: String(input.sourceUrl || input.source_url || ''),
+    ...(/^[a-z0-9.-]{3,96}$/.test(input.publisherHost || '') ? {publisherHost:input.publisherHost} : {}),
     publishedAt: validDate(input.publishedAt || input.published_at),
     capturedAt: validDate(input.capturedAt || input.captured_at) || new Date(0).toISOString(),
     credibility: ['high', 'medium', 'low'].includes(input.credibility) ? input.credibility : 'medium',
@@ -51,6 +53,12 @@ function timestamp(item) {
   return Number.isFinite(value) && value > 0 ? value : Number.NEGATIVE_INFINITY;
 }
 
+export function inIntelligenceWindow(item, now, days = 3) {
+  const at = timestamp(item);
+  const end = new Date(now).getTime();
+  return Number.isFinite(at) && at <= end && at >= end - days * 86_400_000;
+}
+
 export function sortIntelligence(items = [], sortBy = 'newest') {
   const credibilityRank = { high: 3, medium: 2, low: 1 };
   return items.map((item, index) => ({ item: normalizeIntelligenceItem(item), index })).sort((left, right) => {
@@ -58,7 +66,7 @@ export function sortIntelligence(items = [], sortBy = 'newest') {
     if (sortBy === 'score') order = (right.item.score ?? -1) - (left.item.score ?? -1);
     else if (sortBy === 'credibility') order = credibilityRank[right.item.credibility] - credibilityRank[left.item.credibility];
     if (!order) order = timestamp(right.item) - timestamp(left.item);
-    if (!Number.isFinite(order) || !order) order = left.index - right.index;
+    if (!order) order = left.index - right.index;
     return order;
   }).map(({ item }) => item);
 }
@@ -69,13 +77,16 @@ export function filterIntelligence(items = [], filters = {}) {
   const query = String(filters.search || '').trim().toLowerCase();
   return items.map(normalizeIntelligenceItem).filter((item) => {
     if (filters.company && filters.company !== 'all' && !(item.relevantCompanies || []).includes(filters.company)) return false;
-    if (filters.source && filters.source !== 'all' && item.sourceName !== filters.source) return false;
+    if (filters.source === 'channel:feishu') {
+      if (!item.externalId.startsWith('rec')) return false;
+    } else if (filters.source === 'channel:aihot') {
+      if (!item.externalId.startsWith('aihot:')) return false;
+    } else if (filters.source === 'channel:public') {
+      if (!item.externalId.startsWith('public:')) return false;
+    } else if (filters.source && filters.source !== 'all' && item.sourceName !== filters.source) return false;
     if (filters.credibility && filters.credibility !== 'all' && item.credibility !== filters.credibility) return false;
     if (filters.status && filters.status !== 'all' && item.status !== filters.status) return false;
-    if (ageDays) {
-      const at = timestamp(item);
-      if (!Number.isFinite(at) || at < now - ageDays * 86_400_000) return false;
-    }
+    if (ageDays && !inIntelligenceWindow(item, now, ageDays)) return false;
     if (query) {
       const haystack = [item.title, item.sourceName, item.factSummary, item.impactAnalysis, item.suggestedAction, ...(item.tags || [])].join(' ').toLowerCase();
       if (!haystack.includes(query)) return false;
@@ -85,11 +96,9 @@ export function filterIntelligence(items = [], filters = {}) {
 }
 
 export function todayMustRead(items = [], { now = new Date().toISOString(), limit = 5, maxAgeDays = 3 } = {}) {
-  const cutoff = new Date(now).getTime() - maxAgeDays * 86_400_000;
-  return sortIntelligence(items, 'newest').filter((item) => {
-    const timestamp = new Date(item.publishedAt || item.capturedAt).getTime();
-    return Number.isFinite(timestamp) && timestamp >= cutoff && item.status !== 'ignored';
-  }).slice(0, limit);
+  return sortIntelligence(items, 'newest')
+    .filter(item => item.status !== 'ignored' && inIntelligenceWindow(item, now, maxAgeDays))
+    .slice(0, limit);
 }
 
 export function transitionIntelligence(item, nextStatus) {

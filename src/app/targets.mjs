@@ -1,3 +1,4 @@
+import { evidenceSummary } from './source-evidence.mjs?v=2.12.7';
 export const METRIC_CATALOG = Object.freeze({
   'wanjia.paymentGmv': { source: 'wanjia', field: 'paymentGmv', label: '支付 GMV', unit: 'currency' },
   'wanjia.redeemedGmv': { source: 'wanjia', field: 'redeemedGmv', label: '核销 GMV', unit: 'currency' },
@@ -44,9 +45,11 @@ export function actualMetrics(sources = {}) {
   const metrics = {};
   for (const [metricKey, definition] of Object.entries(METRIC_CATALOG)) {
     const source = sources[definition.source] || {};
-    const summary = source.summary || source;
+    const summary = evidenceSummary(definition.source, source) || source;
     metrics[metricKey] = {
-      value: finiteNumber(summary?.[definition.field]),
+      value: definition.source === 'wanjia' && source.dataStatus
+        && (source.dataStatus.state !== 'realtime_validated' || source.dataStatus.validation !== 'passed')
+        ? null : finiteNumber(summary?.[definition.field]),
       source: definition.source,
       sourceUpdatedAt: source.fetchedAt || source.updatedAt || null,
     };

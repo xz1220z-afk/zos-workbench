@@ -1,5 +1,5 @@
-import { buildWanjiaHistoryModel } from './wanjia-history.mjs?v=2.12.6';
-import { buildWanjiaOpsNavigation } from './wanjia-ops-navigation.mjs?v=2.12.6';
+import { buildWanjiaHistoryModel } from './wanjia-history.mjs?v=2.12.7';
+import { buildWanjiaOpsNavigation } from './wanjia-ops-navigation.mjs?v=2.12.7';
 
 const STATUS_LABELS = Object.freeze({
   realtime_validated: '实时已校验',
@@ -27,7 +27,7 @@ const KPI_CONFIG = Object.freeze([
 ]);
 
 function finite(value) {
-  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
   const number = typeof value === 'string' && value.trim() ? Number(value.replaceAll(',', '')) : Number(value);
   return Number.isFinite(number) ? number : null;
 }
@@ -58,6 +58,49 @@ function rowsOf(source) {
   return Array.isArray(rows?.records) ? rows.records : [];
 }
 
+export function latestWanjiaSnapshot(source) {
+  const status = source?.dataStatus;
+  const snapshot = source?.latestSnapshot;
+  const dataDate = dateOnly(snapshot?.dataDate);
+  const records = snapshot?.records;
+  if (status?.validation !== 'passed' || status.state === 'validation_failed' || source.safeCode
+    || ['failed', 'error'].includes(source.state) || !dataDate || dataDate !== dateOnly(status.dataDate)
+    || !Array.isArray(records) || !records.length || records.length !== status.latestRecordCount
+    || !records.every((record) => record && dateOnly(record.dataDate) === dataDate)) return null;
+
+  const batches = new Set(records.map(row => row.syncBatchId || null));
+  if (batches.size !== 1) return null;
+  const ids = records.map(row => String(row.merchantId ?? '').trim());
+  if (ids.some(Boolean) && (ids.includes('') || new Set(ids).size !== ids.length)) return null;
+  const payments = records.map((record) => finite(record.paymentGmv));
+  const complete = payments.every((amount) => amount !== null);
+  return {
+    dataDate,
+    totalMerchants: records.length,
+    activeMerchants: complete ? payments.filter((amount) => amount > 0).length : null,
+    paymentGmv: complete ? Math.round(payments.reduce((sum, amount) => sum + amount, 0) * 100) / 100 : null,
+  };
+}
+
+// A verified Feishu batch only covers matching merchants. The ERP alone
+// cannot tell us the size of the upstream export or its unmatched spend.
+export function wanjiaMatchScope(source, latest = latestWanjiaSnapshot(source)) {
+  if (!latest) return null;
+  const batch = source.latestSnapshot.records[0].syncBatchId;
+  const proof = source.dataStatus?.exportCoverage;
+  const matched = latest.totalMerchants;
+  const scope = { matched, total: null, excluded: null, excludedPayment: null };
+  if (!batch || !proof || proof.batch !== batch || proof.dataDate !== latest.dataDate
+      || !Number.isSafeInteger(proof.total) || proof.total < matched || proof.matched !== matched
+      || latest.paymentGmv == null || !Number.isFinite(proof.paymentGmv)
+      || !Number.isFinite(proof.excludedPayment) || proof.excludedPayment < 0
+      || (proof.total === matched && proof.excludedPayment !== 0)
+      || Math.round(proof.paymentGmv * 100) !== Math.round(latest.paymentGmv * 100) + Math.round(proof.excludedPayment * 100)) {
+    return scope;
+  }
+  return { matched, total: proof.total, excluded: proof.total - matched, excludedPayment: proof.excludedPayment };
+}
+
 export function buildWanjiaDataStatus(source = null, options = {}) {
   const today = options.today || new Date().toISOString().slice(0, 10);
   const declared = source?.dataStatus || {};
@@ -65,22 +108,26 @@ export function buildWanjiaDataStatus(source = null, options = {}) {
     || rowsOf(source).map((item) => dateOnly(item.dataDate || item.sourceUpdatedAt || item.updatedAt)).filter(Boolean).sort().at(-1)
     || null;
   const lastSyncedAt = declared.lastSyncedAt || source?.fetchedAt || source?.updatedAt || null;
+  const latest = latestWanjiaSnapshot(source);
   const explicitFailure = declared.state === 'validation_failed' || declared.validation === 'failed'
-    || source?.state === 'error' || Boolean(source?.safeCode);
+    || ['failed', 'error'].includes(source?.state) || Boolean(source?.safeCode)
+    || (declared.validation === 'passed' && source?.latestSnapshot != null && !latest);
   let state = 'pending_sync';
   if (explicitFailure) state = 'validation_failed';
   else if (declared.state === 'realtime_validated' && declared.validation === 'passed' && dataDate === today) state = 'realtime_validated';
   else if (declared.state === 'realtime_validated' && declared.validation === 'passed') state = 'pending_sync';
   else if (declared.state === 'historical_snapshot' || source?.summary || rowsOf(source).length) state = dataDate === today && declared.validation === 'pending'
     ? 'pending_sync' : 'historical_snapshot';
+  const isLatestCompleteDay = Boolean(!explicitFailure && latest && dataDate < today);
+  const scope = !explicitFailure && latest ? wanjiaMatchScope(source, latest) : null;
   const message = {
     realtime_validated: '今日林客数据已校验，可用于运营参考。',
     pending_sync: '今日经营数据尚未完成同步与校验，暂不可作为实时经营结果。',
     validation_failed: '今日林客数据校验失败，请检查数据源、字段映射或同步日志。',
-    historical_snapshot: '当前为历史林客快照，不代表今日实时经营结果。',
+    historical_snapshot: isLatestCompleteDay ? '已读取最近匹配批次。今日实时指标仍待校验。' : '当前为历史林客快照，不代表今日实时经营结果。',
   }[state];
   return {
-    state, label: STATUS_LABELS[state], message, dataDate, lastSyncedAt, latestRecordCount: declared.latestRecordCount ?? null,
+    state, scope, label: isLatestCompleteDay ? '最近匹配批次' : STATUS_LABELS[state], message, isLatestCompleteDay, dataDate, lastSyncedAt, lastReadAt: source?.fetchedAt || null, latestRecordCount: declared.latestRecordCount ?? null,
     sourceLabel: declared.sourceLabel || (state === 'historical_snapshot' ? '旧林客快照 / 历史月报' : '万嘉 ERP / 林客每日数据'),
     sourceTables: Array.isArray(declared.sourceTables) ? declared.sourceTables : [],
     missingPreferredTables: Array.isArray(declared.missingPreferredTables) ? declared.missingPreferredTables : [],
@@ -232,7 +279,8 @@ export function buildWanjiaOpsModel(source = null, options = {}) {
     const value = status.trustworthy ? finite(summary[field]) : null;
     return { key, label, format, value, available: value !== null, display: value === null ? '待同步' : displayMetric(value, format) };
   });
-  const legacy = status.state === 'historical_snapshot' ? {
+  const latestCompleteDay = status.isLatestCompleteDay ? latestWanjiaSnapshot(source) : null;
+  const legacy = status.state === 'historical_snapshot' && !latestCompleteDay ? {
     totalMerchants: finite(summary.totalMerchants), activeMerchants: finite(summary.activeMerchants),
     paymentGmv: finite(summary.paymentGmv), dataDate: status.dataDate,
   } : null;
@@ -247,7 +295,7 @@ export function buildWanjiaOpsModel(source = null, options = {}) {
   });
   return {
     navigation: buildWanjiaOpsNavigation(options.activePane),
-    status, kpis, historicalReference: legacy,
+    status, kpis, latestCompleteDay, historicalReference: legacy,
     merchants, filteredMerchants, filters, filterOptions,
     history,
     urgentMerchants: merchants.filter((item) => item.priority).sort((a, b) => a.priority.localeCompare(b.priority)).slice(0, 12),

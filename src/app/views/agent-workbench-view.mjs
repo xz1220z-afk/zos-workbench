@@ -1,6 +1,9 @@
-import { renderJarvisRemote } from '../jarvis-remote-view.mjs?v=2.12.6';
-import { AGENT_OS_CATEGORIES } from '../agent-os-center.mjs?v=2.12.6';
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.6';
+import { renderLivePanel } from '../live-panel.mjs?v=2.12.7';
+import { buildRunBoard, renderRunBoard, runText } from '../studio-runs.mjs?v=2.12.7';
+import { formatBeijingReadTime } from '../value-utils.mjs?v=2.12.7';
+import { renderJarvisRemote } from '../jarvis-remote-view.mjs?v=2.12.7';
+import { AGENT_OS_CATEGORIES } from '../agent-os-center.mjs?v=2.12.7';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.7';
 
 const FILTERS = Object.freeze([
   ['all', '全部可见'], ['shared', '总控与共享中台'], ['wanjia', '万嘉网络'],
@@ -12,7 +15,7 @@ const OFFICE_STATE_LABEL = Object.freeze({ idle: '空闲', draft: '草稿', awai
 const CAPABILITY_STATE_LABEL = Object.freeze({ ready: '可用', pending: '待配置', unsupported: '当前端不支持', confirmation_required: '必须确认' });
 
 function agentCard(agent) {
-  const mission = agent.sections?.mission || '职责待身份卡补充';
+  const mission = runText(agent.sections?.mission, '职责待身份卡补充');
   const pilot = agent.recentPilot
     ? `Pilot ${PILOT_LABEL[agent.recentPilot.status] || agent.recentPilot.status}${agent.recentPilot.updatedAt ? ` · ${String(agent.recentPilot.updatedAt).slice(0, 10)}` : ''}`
     : '待补 Pilot 证据';
@@ -47,24 +50,38 @@ function mobileAgentDirectory(directory = []) {
   return `<section class="mobile-agent-directory" aria-label="手机 Agent 组织目录"><header><span class="growth-kicker">MOBILE AGENT DIRECTORY</span><h3>按组织与部门查找 Agent</h3><p>身份、规则、知识入口、上下文摘要与任务历史继续使用原有 Agent OS 记录。</p></header>${mobileAgentPriority(directory)}${directory.map((organization) => `<details class="mobile-agent-organization" data-agent-organization="${escapeHtml(organization.id || organization.name)}"${organization.open ? ' open' : ''}><summary><span>${escapeHtml(organization.name)}</span><strong>${organization.departments.reduce((total, department) => total + department.agents.length, 0)} Agents</strong></summary><div class="mobile-agent-departments">${organization.departments.map((department) => `<details class="mobile-agent-department" data-agent-department="${escapeHtml(department.id || `${organization.id || organization.name}::${department.name}`)}"${department.open ? ' open' : ''}><summary>${escapeHtml(department.name)}<small>${department.agents.length} Agents</small></summary>${mobileAgentRows(department.agents)}</details>`).join('')}</div></details>`).join('')}</section>`;
 }
 
-function runRows(runs) {
-  if (!runs.length) return renderState('empty', 'Agent 执行记录');
-  const visible = runs.slice().reverse().slice(0, 30);
-  const remainder = runs.length - visible.length;
-  return `${visible.map((run) => `<div class="agent-run-row"><div><strong>${escapeHtml(run.objective)}</strong><small>${escapeHtml(run.agentId)} · ${escapeHtml(run.status)}</small></div><div>${run.status === 'draft' ? `<button data-agent-submit="${escapeHtml(run.id)}">提交审核</button>` : ''}${run.status === 'awaiting_approval' ? `<button data-agent-approve="${escapeHtml(run.id)}">审核通过</button>` : ''}<button data-agent-run-delete="${escapeHtml(run.id)}">删除</button></div></div>`).join('')}${remainder > 0 ? `<p class="growth-list-more">还有 ${remainder} 条，已按最新执行时间优先展示</p>` : ''}`;
+function bindRunPages(container, viewModel, board) {
+  const panel = container.querySelector?.('#studio-runs');
+  if (!panel) return;
+  panel.addEventListener('click', (event) => {
+    const next = event.target.closest?.('[data-run-page]');
+    if (!next) return;
+    const model = { ...viewModel, runTarget: null, runPage: Number(next.dataset.runPage) };
+    panel.outerHTML = renderRunBoard(model, model.runFilter, board);
+    bindRunPages(container, model, board);
+    container.querySelector('#studio-runs')?.focus();
+  });
 }
 
-function officePanel(viewModel) {
-  const office = viewModel.aiOffice || { summary: {}, organizations: [] };
-  const summary = office.summary || {};
+function officePanel(viewModel, board) {
   const filter = viewModel.agentOsFilter || 'all';
-  const seats = (office.organizations || [])
+  const seats = (viewModel.aiOffice?.organizations || [])
     .filter((organization) => filter === 'all' || filter === 'private-relations' || organization.id === filter)
     .flatMap((organization) => organization.departments || []).flatMap((department) => department.agents || [])
     .filter((agent) => filter === 'private-relations' ? agent.private : !agent.private);
-  return `<section class="ai-office-panel"><header><div><span class="growth-kicker">AI OFFICE · LIVE STATUS</span><h3>AI Office 实时席位</h3><p>从现有身份卡与任务记录动态计算；“执行中”只表示已有运行记录，不代表后台自行工作。</p></div><button class="v13-action" data-page="tasks">查看全部任务</button></header>
-    <div class="ai-office-summary"><span><b>${Number(summary.total) || 0}</b>Agent</span><span><b>${Number(summary.running) || 0}</b>执行中</span><span><b>${Number(summary.awaitingConfirmation) || 0}</b>待确认</span><span><b>${Number(summary.failed) || 0}</b>异常</span></div>
-    <div class="ai-office-seats">${seats.length ? seats.slice(0, 24).map((agent) => `<article data-office-agent="${escapeHtml(agent.agentId)}" data-office-state="${escapeHtml(agent.officeState)}"><div><strong>${escapeHtml(agent.name || agent.agentId)}</strong><small>${escapeHtml(agent.agentId)} · ${escapeHtml(OFFICE_STATE_LABEL[agent.officeState] || agent.officeState)}</small></div><p>${escapeHtml(agent.currentTask || '当前无任务')}</p><button class="v13-action" data-agent-details="${escapeHtml(agent.agentId)}">详情</button></article>`).join('') : renderState('empty', 'AI Office 席位')}</div>
+  const rows = seats.slice(0, 24).map(agent => {
+    const id = String(agent.agentId || '').toUpperCase();
+    // A directory entry or an old task archive is not a current execution report.
+    const report = board.items.find(item => item.agentId.toUpperCase() === id);
+    const title = agent.private || id === 'REL-001' ? '私密任务' : report?.title || '暂无运行记录';
+    return `<article data-office-agent="${escapeHtml(agent.agentId)}" data-office-state="${report?.status === 'active' ? 'running' : report?.status || 'unknown'}">
+      <div><strong>${escapeHtml(runText(agent.name, id))}</strong>
+        <small>${escapeHtml(id)} · ${report?.statusLabel || '待核验'}</small></div>
+      <p>${escapeHtml(title)}</p><button class="v13-action" data-agent-details="${escapeHtml(agent.agentId)}">详情</button>
+    </article>`;
+  });
+  return `<section class="ai-office-panel"><header><div><h3>AI Office 实时席位</h3><p>按身份卡匹配本地运行记录，优先列出需要确认的任务。</p></div><button class="v13-action" data-page="tasks">查看全部任务</button></header>
+    <div class="ai-office-seats">${rows.join('') || renderState('empty', 'AI Office 席位')}</div>
   </section>`;
 }
 
@@ -72,9 +89,17 @@ function capabilityPanel(items = []) {
   return `<section class="ai-office-capabilities"><header><div><span class="growth-kicker">TOOLS & PERMISSIONS</span><h3>能力与权限注册表</h3><p>显示真实可用边界；不会因为出现在这里就自动获得外部写入权限。</p></div></header><div>${items.length ? items.map((item) => `<article data-capability-id="${escapeHtml(item.id)}" data-capability-state="${escapeHtml(item.state)}"><span>${escapeHtml(item.level)}</span><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(CAPABILITY_STATE_LABEL[item.state] || item.state)} · ${escapeHtml(item.boundary)}</small></article>`).join('') : renderState('empty', '能力注册表')}</div></section>`;
 }
 
-function ledgerPanel(items = []) {
+function ledgerPanel(items = [], board) {
   const kindLabel = { ai_command: 'AI 命令', agent_run: 'Agent 运行', agent_task: 'Agent 任务', approval: '变更确认' };
-  return `<section class="ai-office-ledger"><header><div><span class="growth-kicker">EXECUTION LEDGER</span><h3>执行台账</h3><p>只记录安全摘要、状态与时间；不保存原始语音、回答正文或知识库正文。</p></div></header><div>${items.length ? items.slice(0, 30).map((item) => `<article data-ledger-kind="${escapeHtml(item.kind)}"><div><strong>${escapeHtml(item.summary)}</strong><small>${escapeHtml(kindLabel[item.kind] || item.kind)}${item.agentId ? ` · ${escapeHtml(item.agentId)}` : ''}</small></div><span>${escapeHtml(OFFICE_STATE_LABEL[item.state] || item.state)}</span><time>${escapeHtml(String(item.at || '').replace('T', ' ').slice(0, 16))}</time></article>`).join('') : renderState('empty', '执行台账')}</div></section>`;
+  const rows = items.slice(0, 30).map(item => {
+    const record = item.kind === 'agent_run' ? board.items.find(run => run.id === item.id) : null;
+    const name = item.agentId ? runText(item.agentId) : '';
+    const sensitive = name.toUpperCase() === 'REL-001' || item.privacy === 'private';
+    const text = sensitive ? '私密任务' : record?.title || runText(item.summary, '摘要待核验');
+    const state = item.state === 'running' ? '执行时上报' : OFFICE_STATE_LABEL[item.state] || '待核验';
+    return `<article data-ledger-kind="${escapeHtml(item.kind)}"><div><strong>${escapeHtml(text)}</strong><small>${kindLabel[item.kind] || '操作'}${name ? ' · ' + escapeHtml(name) : ''}</small></div><span>${escapeHtml(state)}</span><time>${escapeHtml(formatBeijingReadTime(item.at).replace('（北京时间）', ''))}</time></article>`;
+  });
+  return `<section class="ai-office-ledger"><header><div><h3>执行台账</h3><p>保留各次操作上报的历史状态，时间按北京时间显示。</p></div></header><div>${rows.join('') || renderState('empty', '执行台账')}</div></section>`;
 }
 
 function patrolPanel(viewModel) {
@@ -103,7 +128,7 @@ function taskArchivePanel(detail, archives = [], candidates = []) {
     const candidate = candidates.find((item) => item.id === archive.contextCandidateId || item.archiveId === archive.id);
     const canAnalyze = archive.phase === 'draft' && detail.agentId !== 'REL-001';
     const candidateActions = candidate?.status === 'pending_confirmation' ? `<div class="agent-task-row-actions"><button class="v13-action v13-action-primary" data-agent-context-confirm="${escapeHtml(candidate.id)}">确认写入上下文</button><button class="v13-action" data-agent-context-reject="${escapeHtml(candidate.id)}">忽略候选</button></div>` : candidate ? `<small>上下文：${escapeHtml(candidate.status === 'confirmed' ? '已确认' : '已忽略')}</small>` : '';
-    return `<article class="agent-task-row"><div><strong>${escapeHtml(archive.objective)}</strong><small>${escapeHtml(archive.phase === 'draft' ? '草稿待分析' : archive.phase === 'result_ready' ? '只读分析已完成' : archive.phase)} · ${escapeHtml(String(archive.createdAt || '').replace('T', ' ').slice(0, 16))}</small>${candidate?.summary ? `<p>${escapeHtml(candidate.summary)}</p>` : ''}</div><div class="agent-task-row-actions">${canAnalyze ? `<button class="v13-action" data-agent-task-analyze="${escapeHtml(archive.id)}">开始只读分析</button>` : ''}${candidateActions}</div></article>`;
+    return `<article class="agent-task-row"><div><strong>${escapeHtml(runText(archive.objective, '仅显示任务状态'))}</strong><small>${escapeHtml(archive.phase === 'draft' ? '草稿待分析' : archive.phase === 'result_ready' ? '只读分析已完成' : archive.phase)} · ${escapeHtml(String(archive.createdAt || '').replace('T', ' ').slice(0, 16))}</small>${candidate?.summary ? `<p>${escapeHtml(runText(candidate.summary, '请在原始任务核对摘要'))}</p>` : ''}</div><div class="agent-task-row-actions">${canAnalyze ? `<button class="v13-action" data-agent-task-analyze="${escapeHtml(archive.id)}">开始只读分析</button>` : ''}${candidateActions}</div></article>`;
   }).join('')}</section>`;
 }
 
@@ -120,10 +145,10 @@ function detailsDrawer(detail, reminderDrafts = [], analysis = null, archives = 
       <section><h4>范围内</h4><p>${escapeHtml(sections.scopeIn || sections.allowedActions || '按身份卡与关联 Skill 执行')}</p></section>
       <section><h4>范围外 / 禁止动作</h4><p>${escapeHtml(sections.scopeOut || sections.forbiddenActions || '不自动执行任何外部动作')}</p></section>
       <section><h4>当前状态与 Pilot</h4><p>${escapeHtml(STATUS_LABEL[detail.status] || detail.status)} · 评估 ${detail.evaluations?.length || 0} · 日志 ${detail.logs?.length || 0}</p></section>
-      <section><h4>最近变更</h4><p>${escapeHtml(String(detail.updatedAt || detail.mtime || '待更新').replace('T', ' ').slice(0, 16))}<br>${escapeHtml(detail.relativePath || '')}</p></section>
+      <section><h4>最近变更</h4><p>${escapeHtml(String(detail.updatedAt || detail.mtime || '待更新').replace('T', ' ').slice(0, 16))}</p></section>
       <section><h4>关联 Skill</h4><div class="agent-detail-chips">${detailsList(detail.skills, 'skillId')}</div></section>
       <section><h4>关联 Workflow</h4><div class="agent-detail-chips">${detailsList(detail.workflows, 'workflowId')}</div></section>
-      <section><h4>知识入口</h4><div class="agent-detail-chips">${detail.knowledgeEntries?.length ? detail.knowledgeEntries.slice(0, 12).map((item) => `<span>${escapeHtml(item)}</span>`).join('') : '<span class="agent-detail-empty">执行时按身份卡路径按需读取</span>'}</div></section>
+      <section><h4>知识入口</h4><div class="agent-detail-chips">${detail.knowledgeEntries?.length ? detail.knowledgeEntries.slice(0, 12).map((item) => `<span>${escapeHtml(runText(item, '本机知识条目'))}</span>`).join('') : '<span class="agent-detail-empty">按身份卡授权范围读取</span>'}</div></section>
       <section><h4>评估 / 日志 / Runbook</h4><p>${detail.evaluations?.length || 0} 评估 · ${detail.logs?.length || 0} 日志 · ${detail.runbooks?.length || 0} 调用卡</p></section>
     </div>${taskArchivePanel(detail, archives, candidates)}${relation}${directAnalysis}
     <section class="agent-invocation-example"><h4>可复制的调用示例</h4><p>${escapeHtml(invocation)}</p></section>
@@ -133,7 +158,7 @@ function detailsDrawer(detail, reminderDrafts = [], analysis = null, archives = 
 
 export function render(container, viewModel = {}) {
   if (!container) return;
-  const summary = viewModel.agentSummary || {};
+  const board = buildRunBoard(viewModel);
   const hasIndex = Boolean(viewModel.agentOsIndex);
   const agents = viewModel.agentOsAgents || [];
   const directory = viewModel.mobileAgentDirectory || [];
@@ -146,24 +171,41 @@ export function render(container, viewModel = {}) {
     ${live.state === 'watching' ? '' : `<button class="v13-action v13-action-primary" data-jarvis-live="connect">${localLabel}</button>`}
     ${live.state === 'idle' ? '' : `<button class="v13-action" data-jarvis-live="disconnect">${remotePanel ? '断开本机文件夹' : '断开同步'}</button>`}</div>` : '';
   const sourceMessage = remoteOnly && viewModel.agentOsImportState === 'manual_required'
-    ? '任务摘要由 Mini 提供，无需导入。' : viewModel.agentOsImportMessage || '工作台只保存身份卡路径、哈希、更新时间与关联关系，不复制 Vault 正文。';
-  const importControl = '<button class="v13-action" data-agent-index-import>导入最新只读索引</button>';
+    ? '任务摘要由 Mini 提供，无需导入。' : viewModel.agentOsImportMessage || (hasIndex
+      ? '按组织筛选身份卡，选择岗位查看详情或准备任务。'
+      : '导入本机只读索引后可按组织查找 Agent。');
+  const importControl = `<button class="v13-action" data-agent-index-import>${hasIndex ? '更新只读索引' : '导入只读索引'}</button>`;
   const localTools = remoteOnly
     ? `<p>任务进度以 Mini 为准，无需导入。</p><details><summary>本机 Agent 目录（可选）</summary>${syncControl}${importControl}</details>`
     : syncControl + importControl;
   const knowledge = viewModel.knowledgeContext || { state: 'unknown', count: 0 };
-  const knowledgeLabel = knowledge.state === 'ready' ? `已授权 ${Number(knowledge.count) || 0} 条知识摘要` : knowledge.state === 'uploading' ? '知识摘要导入中…' : '未导入知识摘要';
-  container.innerHTML = `<section class="agent-hero"><div><span class="growth-kicker">AGENT OS · CONTROLLED INVOCATION</span><h2>Agent OS 管理与调用中心</h2><p>沿用现有 Agent 工作台和任务入口，动态读取 Agent 身份卡。默认只做扫描、索引、展示、分析与草稿；所有写入和外部动作继续等待确认。</p></div><div class="agent-boundary"><span>默认能力</span><strong>只读分析与草稿</strong><small>不修改 Vault · 不写飞书 · 不自动外发</small>${localTools}<button class="v13-action" data-knowledge-context-import ${knowledge.state === 'uploading' ? 'disabled' : ''}>${escapeHtml(knowledgeLabel)}</button></div></section>
+  const knowledgeLabel = knowledge.state === 'ready' ? `已授权 ${Number(knowledge.count) || 0} 条知识摘要` : knowledge.state === 'uploading' ? '知识摘要导入中…' : '导入知识摘要';
+  container.innerHTML = `<section class="agent-hero"><div><h2 title="Agent OS 管理与调用中心">Agent 工作台</h2><p>不修改 Vault · 不写飞书 · 不自动外发</p></div></section>
   ${remotePanel}
-  ${officePanel(viewModel)}
-  ${capabilityPanel(viewModel.capabilityRegistry || [])}
-  ${remoteOnly ? '' : patrolPanel(viewModel)}
-  <div class="agent-os-source" data-state="${escapeHtml(viewModel.agentOsImportState || 'idle')}"><span>${escapeHtml(sourceMessage)}</span><small>${hasIndex ? `仅本机保存 · 索引生成：${escapeHtml(String(viewModel.agentOsIndex.generatedAt || '').replace('T', ' ').slice(0, 16))}` : remoteOnly ? '本机目录仅用于查看 Agent 身份卡，不影响任务同步。' : '本机身份卡目录可选，查看 Mini 任务无需导入。'}</small></div>
-  <nav class="agent-os-filters" aria-label="Agent 分类">${FILTERS.map(([value, label]) => `<button class="v13-action ${viewModel.agentOsFilter === value ? 'active' : ''}" data-agent-os-filter="${value}">${label}</button>`).join('')}</nav>
-  <div class="agent-summary agent-os-summary"><span><b>${Number(viewModel.agentOsOverview?.summary?.total) || 0}</b>动态发现</span><span><b>${Number(summary.total) || 0}</b>历史执行记录</span><span><b>${Number(summary.awaitingApproval) || 0}</b>待审核</span><span><b>${Number(summary.completed) || 0}</b>已完成</span></div>
-  ${hasIndex ? mobileAgentDirectory(directory) : ''}
-  <div class="agent-catalog">${hasIndex ? (agents.map(agentCard).join('') || renderState('empty', '该分类暂无 Agent')) : remoteOnly ? '' : `<div class="agent-os-empty">${renderState('empty', 'Agent OS 索引')}<p>如需查看本机 Agent 身份卡，可选择只读索引文件。</p><button class="v13-action v13-action-primary" data-agent-index-import>选择索引文件</button></div>`}</div>
-  ${ledgerPanel(viewModel.executionLedger || [])}
-  <article class="agent-runs"><header><div><span class="growth-kicker">RUN HISTORY</span><h3>执行记录与审批链</h3></div><small>保留原功能；输入引用与结果摘要均可回查</small></header>${runRows(viewModel.agentRuns || [])}</article>
+  ${renderLivePanel(viewModel)}
+  ${!viewModel.liveStatus || board.known ? renderRunBoard(viewModel, viewModel.runFilter, board) : ''}
+  <section class="run-directory">
+    <header><h3>Agent 目录</h3>
+      ${remoteOnly ? '' : localTools}
+      <button class="v13-action" data-knowledge-context-import ${knowledge.state === 'uploading' ? 'disabled' : ''}>${escapeHtml(knowledgeLabel)}</button>
+    </header>
+    ${remoteOnly ? localTools : ''}
+    <div class="agent-os-source" data-state="${escapeHtml(viewModel.agentOsImportState || 'idle')}"><span>${escapeHtml(sourceMessage)}</span><small>${hasIndex ? `索引生成于 ${escapeHtml(formatBeijingReadTime(viewModel.agentOsIndex.generatedAt))}` : '身份卡索引仅保存在本机。'}</small></div>
+    ${hasIndex ? `<nav class="agent-os-filters" aria-label="Agent 分类">${FILTERS.map(([value, label]) => `<button class="v13-action ${viewModel.agentOsFilter === value ? 'active' : ''}" data-agent-os-filter="${value}">${label}</button>`).join('')}</nav>
+    ${mobileAgentDirectory(directory)}
+    <div class="agent-catalog">${agents.map(agentCard).join('') || renderState('empty', '该分类暂无 Agent')}</div>` : ''}
+  </section>
+  <details class="run-extra"><summary>工作入口与权限</summary>
+    <section class="v13-panel agent-entry-guide" aria-label="Agent 工作入口"><h3>工作入口</h3><dl>
+      <dt>Agent OS</dt><dd>查询身份卡、生成分析和任务草稿。</dd>
+      <dt>Codex 专用会话</dt><dd>在 Codex 中查看工作台开发、验收和排程记录。</dd>
+      <dt>Hermes 岗位</dt><dd>按岗位处理业务。本会话的对应入口待核验。</dd>
+      <dt>飞书机器人与数据源</dt><dd>机器人用于飞书交互。本会话的对应机器人待核验。ERP 读取状态可在数据健康页查看。</dd>
+    </dl><button type="button" class="v13-action" data-page="health">查看数据健康</button></section>
+    ${capabilityPanel(viewModel.capabilityRegistry || [])}
+  </details>
+  <details class="run-extra"><summary>岗位席位与索引巡检</summary>${officePanel(viewModel, board)}${hasIndex ? patrolPanel(viewModel) : ''}</details>
+  <details class="run-extra"><summary>历史执行台账</summary>${ledgerPanel(viewModel.executionLedger || [], board)}</details>
   ${detailsDrawer(viewModel.agentOsDetails, viewModel.relationReminderDrafts, viewModel.agentAnalysis, viewModel.agentTaskArchives, viewModel.agentContextCandidates)}`;
+  bindRunPages(container, viewModel, board);
 }

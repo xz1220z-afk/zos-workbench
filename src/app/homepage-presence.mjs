@@ -6,14 +6,65 @@ function count(value) {
   return rows(value).length;
 }
 
-export function homeDataUnverified({ autoRefresh, online } = {}) {
-  if (online === false) return true;
+const FRESH_MS = 30 * 60_000;
+const timestamp = value => typeof value === 'number' ? value : Date.parse(value);
+
+// Recheck on every render. A sleeping tab can retain an idle status long after
+// the last successful poll. Partial reads have their own, more recent attempt.
+export function homeRefreshStatus({ autoRefresh, runNow } = {}) {
+  const phase = autoRefresh?.phase || 'idle';
+  if (!autoRefresh || !['idle', 'partial', 'refreshing'].includes(phase)) return autoRefresh;
+  const readAt = phase === 'partial' ? autoRefresh.lastAttemptAt
+    : phase === 'refreshing' ? autoRefresh.previousReadAt ?? autoRefresh.lastSuccessAt : autoRefresh.lastSuccessAt;
+  if (readAt == null) return autoRefresh;
+  const read = timestamp(readAt);
+  const now = timestamp(runNow);
+  const invalid = !Number.isFinite(read) || read <= 0 || read > now;
+  if (!invalid && !(now - read >= FRESH_MS)) return autoRefresh;
+  return {
+    ...autoRefresh, phase: phase === 'refreshing' ? phase : 'stale',
+    staleReason: invalid ? 'invalid_time' : 'age',
+  };
+}
+
+export function homeAppearsOffline({ autoRefresh, online } = {}) {
+  if (autoRefresh?.phase === 'offline') return true;
+  return online === false && !autoRefresh?.succeeded?.length;
+}
+
+export function homeDataUnverified(model = {}) {
+  const autoRefresh = homeRefreshStatus(model);
+  if (homeAppearsOffline(model)) return true;
   if (!autoRefresh) return false;
-  return !autoRefresh.lastSuccessAt || ['offline', 'stale', 'partial', 'authentication_required'].includes(autoRefresh.phase);
+  return !autoRefresh.lastSuccessAt || Boolean(autoRefresh.staleReason) || Boolean(autoRefresh.failed?.length)
+    || ['offline', 'stale', 'partial', 'authentication_required'].includes(autoRefresh.phase);
+}
+
+export const DECISION_SOURCES = Object.freeze(['sync', 'wanjia', 'huahuo', 'lingli', 'projects']);
+
+export function homeSourcesUnverified(model, ...sources) {
+  // The calendar page can have a verified range that no longer covers today.
+  if (sources.includes('calendar')) {
+    if (model.externalCalendarState && model.externalCalendarState !== 'synced') return true;
+    if (model.calendarSyncState && !['idle', 'synced'].includes(model.calendarSyncState)) return true;
+    if (model.externalCalendarRange && model.today) {
+      const [start, end] = String(model.externalCalendarRange).split('/');
+      if (!(start <= model.today && model.today < end)) return true;
+    }
+  }
+  if (!homeDataUnverified(model)) return false;
+  const refresh = homeRefreshStatus(model);
+  if (homeAppearsOffline(model) || !refresh || refresh.staleReason) return true;
+  const retry = refresh.phase === 'refreshing' && refresh.failed?.length;
+  if (refresh.phase !== 'partial' && !retry) return true;
+  return sources.some((source) => !refresh.succeeded?.includes(source)
+    || refresh.failed?.some((item) => item.source === source || item.source === 'all'));
 }
 
 export function buildWorkHomepagePresence(model = {}) {
-  if (homeDataUnverified(model)) return {
+  const decisions = rows(model.decisions);
+  const decisionsAvailable = decisions.length && !homeSourcesUnverified(model, ...DECISION_SOURCES);
+  if (homeDataUnverified(model) && !decisionsAvailable) return {
     kicker: '工作首页',
     title: '今日数据待核验',
     summary: '可查看本机已有记录。同步成功后可核对待决策、日程与经营数据。',
@@ -21,7 +72,6 @@ export function buildWorkHomepagePresence(model = {}) {
     secondaryAction: { label: '快速收集', event: 'quick-capture' },
     tone: 'priority',
   };
-  const decisions = rows(model.decisions);
   const dates = rows(model.importantDates?.work);
   const actions = rows(model.todayTop3);
   const risks = rows(model.businessExceptions).length + rows(model.calendarConflicts).length;

@@ -52,8 +52,8 @@ function compactCache(cache) {
   }));
 }
 
-function byteLength(value) {
-  return JSON.stringify(value).length;
+function byteLength(text) {
+  return new TextEncoder().encode(text).byteLength;
 }
 
 function candidateList(cache, candidate) {
@@ -79,7 +79,7 @@ function trimLargestList(cache) {
 
 export function buildCompactBusinessCache(cache = {}, { maxPersistedBytes = 640 * 1024 } = {}) {
   const compact = compactCache(cache);
-  while (byteLength(compact) > maxPersistedBytes && trimLargestList(compact)) {
+  while (byteLength(JSON.stringify(compact)) > maxPersistedBytes && trimLargestList(compact)) {
     // The read-only persisted copy is deliberately bounded. Fresh data stays in memory.
   }
   return compact;
@@ -108,20 +108,27 @@ export function createBusinessDataCache({ storage = globalThis.localStorage, key
       const fullText = JSON.stringify(sessionCache);
       // The browser copy is an offline convenience, never the live source of truth.
       // Do not first try a full 300+ merchant response and create a quota warning.
-      const bounded = fullText.length > maxBytes
+      const bounded = fullText.length > maxBytes || byteLength(fullText) > maxBytes
         ? buildCompactBusinessCache(sessionCache, { maxPersistedBytes: maxBytes })
         : sessionCache;
       const compacted = bounded !== sessionCache;
+      const writeBounded = (cache, limit) => {
+        const text = JSON.stringify(cache);
+        if (byteLength(text) > limit) throw new Error('cache_size_limit');
+        storage.setItem(key, text);
+      };
       try {
-        storage.setItem(key, JSON.stringify(bounded));
+        if (compacted) writeBounded(bounded, maxBytes);
+        else storage.setItem(key, fullText);
         return {
           persisted: true, compacted, sessionOnly: false,
           message: compacted ? '已读取最新数据；已保存精简离线副本，完整数据仅用于本次页面。' : '',
         };
       } catch {
-        const compact = buildCompactBusinessCache(sessionCache, { maxPersistedBytes: Math.min(maxBytes, 48 * 1024) });
+        const fallbackBytes = Math.min(maxBytes, 48 * 1024);
+        const compact = buildCompactBusinessCache(sessionCache, { maxPersistedBytes: fallbackBytes });
         try {
-          storage.setItem(key, JSON.stringify(compact));
+          writeBounded(compact, fallbackBytes);
           return { persisted: true, compacted: true, sessionOnly: false, message: '已读取最新数据；浏览器空间有限，已保存精简离线副本。' };
         } catch {
           return { persisted: false, compacted: true, sessionOnly: true, message: '已读取最新数据；浏览器未能保存离线副本，本次页面仍可正常使用。' };

@@ -1,0 +1,196 @@
+/* Shared home modules. Keep the reading order identical to the saved DOM order. */
+.studio-icon { width: 20px; height: 20px; flex: none; vertical-align: middle }
+#page-dashboard .desk-command { grid-row: auto; margin-block: 22px 40px }
+#page-dashboard .desk-title h1 { margin-block: 9px 14px; font-size: clamp(36px,3.15vw,53px) }
+#page-dashboard .desk-toolbar { min-width: 0 }
+.studio-edit {
+  display: inline-flex; justify-content: center; align-items: center; gap: 8px; flex: none;
+  border: 0; background: none; color: #cbd6e7; min-height: 44px; min-width: 44px;
+  font: inherit; font-size: 15px; line-height: 1.4; border-radius: 12px; cursor: pointer; padding: 0 10px
+}
+.studio-edit:hover { color: #ffd598; background: #ffddac0a }
+.studio-note { display: block; color: #9fddca; font-size: .875rem; line-height: 1.45 }
+.studio-note:empty { display: none }
+#page-dashboard :is(.desk-highlights,.studio-block,.studio-status-row) { min-width: 0 }
+#page-dashboard .desk-highlights { padding-block: 8px 13px; border: none }
+#page-dashboard .desk-highlights[data-first=agenda].studio-pair { grid-template-columns: minmax(0,1fr) minmax(0,2fr) }
+#page-dashboard .desk-highlights:is(.studio-solo,[data-first=agenda]) .desk-agenda {
+  padding-inline-start: 0; border-left: none
+}
+#page-dashboard .desk-highlights.studio-solo { grid-template-columns: minmax(0,1fr) }
+#page-dashboard .desk-highlights.studio-solo .desk-agenda ol { display: flex; gap: 16px 30px; flex-wrap: wrap }
+#page-dashboard .desk-highlights.studio-solo .desk-agenda ol::before { display: none }
+#page-dashboard .desk-highlights.studio-solo .desk-agenda li { flex: 1 1 160px }
+#page-dashboard .desk-agenda { margin-block: 0 }
+#page-dashboard .desk-agenda h2, #page-dashboard .desk-business h2, #page-dashboard .studio-morning h2 {
+  color: #eff5ff; font-size: clamp(18px,1.42vw,22px); font-weight: 570; margin: 0;
+  letter-spacing: .015em; line-height: 1.4
+}
+#page-dashboard .desk-agenda ol { margin-top: 14px; gap: clamp(12px,2.1vh,23px) }
+#page-dashboard .desk-agenda li span { font-size: clamp(16px,1.35vw,21px); line-height: 1.45 }
+#page-dashboard .desk-agenda time { font-size: clamp(19px,1.5vw,24px); font-variant-numeric: tabular-nums }
+.studio-morning { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; min-height: 44px }
+#page-dashboard .studio-morning h2 { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap }
+.studio-morning svg { color: #efc785; width: 23px; height: 23px }
+.studio-morning small { line-height: 1.5; font-size: .875rem; color: #b5c3d8; overflow-wrap: anywhere }
+#page-dashboard .desk-item summary { min-height: clamp(70px,8.9vh,88px); gap: clamp(14px,1.5vw,24px) }
+#page-dashboard .desk-description strong { font-size: clamp(18px,1.55vw,24px); line-height: 1.4 }
+#page-dashboard .desk-description small { font-size: clamp(14px,1.05vw,16px); line-height: 1.45; color: #b7c5da }
+#page-dashboard .desk-number { font-size: clamp(28px,2.5vw,40px); padding-right: clamp(12px,1.4vw,23px); border-color: var(--rule) }
+#page-dashboard .desk-detail { font-size: .9375rem; border: none; min-height: 36px; padding-inline: 14px }
+#page-dashboard .desk-expanded { overflow-wrap: anywhere }
+#page-dashboard .desk-business { padding-block: 17px 22px }
+#page-dashboard .studio-block:has(+ .desk-highlights) { border-bottom: 1px solid var(--rule); margin-bottom: 12px }
+#page-dashboard .studio-status-row {
+  display: grid; grid-template-columns: minmax(0,1fr); margin: 8px 0;
+  border-radius: 19px; background: linear-gradient(110deg,#819ec21a,#7289b00d);
+  border: 1px solid #b7cdef26; box-shadow: inset 0 1px #ffffff06; overflow: hidden
+}
+#page-dashboard .studio-status-row.studio-pair { grid-template-columns: repeat(2,minmax(0,1fr)) }
+#page-dashboard .studio-status {
+  --tint: #bad0e9;
+  display: grid; grid-template-columns: auto minmax(0,1fr); grid-template-rows: auto auto;
+  text-align: left; font-family: inherit; background: transparent; border: 0; border-radius: 0;
+  align-content: center; align-items: baseline; gap: 4px 18px; min-width: 0;
+  padding: 17px clamp(15px,1.7vw,28px); color: var(--cc-text); cursor: pointer; transition: background .18s
+}
+#page-dashboard .studio-status+.studio-status { border-left: 1px solid var(--rule) }
+#page-dashboard .studio-status[data-tone=urgent] { --tint: #ffae92 }
+#page-dashboard .studio-status[data-tone=notice] { --tint: #eed095 }
+#page-dashboard .studio-status[data-tone=live] { --tint: #90ddc8 }
+#page-dashboard .studio-status:hover { background: #adc7f20c }
+#page-dashboard .studio-link-title {
+  display: flex; gap: 9px; align-items: center; font-size: 17px; font-weight: 550; line-height: 1.5
+}
+.studio-link-title svg { color: var(--tint); width: 21px; height: 21px }
+#page-dashboard .studio-link-title i { display: none }
+.studio-status strong { color: var(--tint); font-size: 15px; font-weight: 500; text-align: right; line-height: 1.45; font-variant-numeric: tabular-nums }
+.studio-status small {
+  grid-column: 1/-1; margin-left: 30px; display: block; white-space: nowrap; text-overflow: ellipsis;
+  overflow: hidden; font-size: 14px; line-height: 1.55; color: #b6c6dd
+}
+/* Keep the two providers and the reason for an unavailable reading visible on narrow cards. */
+#page-dashboard .studio-status[data-studio-jump="live-panel"] small {
+  white-space: normal; overflow-wrap: anywhere; text-wrap: pretty
+}
+#page-dashboard .studio-status:focus-visible, .studio-edit:focus-visible,
+#studioLayoutDialog button:focus-visible { outline: 2px solid #f2ce90; outline-offset: -3px }
+:is(#studio-alerts,#studio-runs,#studio-sync,#studio-reminders,#studio-sources,[data-run-item],[data-decision-card]) {
+  scroll-margin-block-start: max(18px,env(safe-area-inset-top))
+}
+#studioLayoutDialog {
+  width: min(460px,calc(100vw - 28px)); max-width: 100%; max-height: 92vh;
+  max-height: calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin: auto; padding: 0; background: linear-gradient(145deg,#1b2a3e,#0e1828 88%);
+  color: #eff4fd; border: 1px solid #bdd4f53d; border-radius: 24px; font-family: inherit;
+  box-shadow: 0 24px 105px #0009; overscroll-behavior: contain
+}
+#studioLayoutDialog::backdrop { background: #010917a6; backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px) }
+html:has(#studioLayoutDialog[open]), body:has(#studioLayoutDialog[open]) { overflow: hidden }
+.studio-layout-body { padding: 17px 23px 0 }
+.studio-layout-body header,.studio-layout-body footer,.studio-layout-body li,.studio-layout-body li span {
+  display: flex; align-items: center; gap: 4px
+}
+.studio-layout-body header, .studio-layout-body li { justify-content: space-between }
+.studio-layout-body h2 { font-size: 22px; font-weight: 600; margin: 0 }
+.studio-layout-body :is(p,output) { display: block; line-height: 1.55; color: #b5c5da; font-size: 14px; margin: 4px 0 14px }
+.studio-layout-body ol { margin: 0 0 13px; padding: 0; list-style: none }
+.studio-layout-body li { min-height: 57px; border-bottom: 1px solid #adcaef21; scroll-margin-block: 24px 85px }
+.studio-layout-body li span { flex: 1; gap: 11px; font-size: 16px }
+.studio-layout-body li span svg { color: #d3b57e }
+.studio-layout-body li[data-on=false] span { color: #97a9c2 }
+#studioLayoutDialog button {
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; min-width: 44px;
+  min-height: 44px; background: none; color: #cadaed; border: 0; border-radius: 12px; font: inherit; cursor: pointer
+}
+#studioLayoutDialog button:disabled { opacity: .35; cursor: default }
+#studioLayoutDialog button:enabled:hover { background-color: #bdd6fb10; color: #fff }
+#studioLayoutDialog [role=switch] i {
+  display: flex; justify-content: flex-start; padding: 3px; width: 42px; height: 25px; border-radius: 13px; background: #506079
+}
+#studioLayoutDialog [role=switch] i::after { content: ""; background: #fcfdff; width: 19px; height: 19px; border-radius: 50%; box-shadow: 0 2px 4px #0208183b }
+#studioLayoutDialog [role=switch][aria-checked=true] i { background: #d6b171; justify-content: flex-end }
+.studio-layout-body footer { padding: 10px 0 18px; position: sticky; bottom: 0; background: #101b2b; gap: 8px; font-size: 15px }
+#studioLayoutDialog footer button { padding: 0 12px }
+#studioLayoutDialog footer button:first-child { margin-inline-end: auto; padding-inline-start: 0 }
+#studioLayoutDialog [data-layout-action=save] { color: #19150f; background: #f0cb8e; padding-inline: 20px; font-weight: 600 }
+#studioLayoutDialog [data-layout-action=save]:hover { color: #19150f; background: #ffdb9e }
+@media (max-width: 1160px) {
+  #page-dashboard .studio-status-row.studio-pair .studio-status { grid-template-columns: minmax(0,1fr); gap: 4px }
+  .studio-pair .studio-status strong { text-align: left }
+  .studio-pair .studio-status small { margin-left: 0 }
+  #page-dashboard .studio-pair .studio-link-title i { display: inline-block; margin-left: auto; --glyph-size: 15px }
+}
+@media (max-width:767px) {
+  #page-dashboard .desk-title h1 { font-size: clamp(27px,8vw,34px); margin-block: 8px 10px }
+  #page-dashboard .studio-edit { padding: 0 }
+  #page-dashboard .studio-edit span { display: none }
+  .desk-toolbar .v15-sync-disclosure summary { min-height: 44px }
+  #page-dashboard .desk-highlights { padding-block: 3px 4px; border: 0 }
+  .studio-morning { gap: 4px 12px; min-height: 33px }
+  #page-dashboard .studio-morning h2 { font-size: 16px; gap: 6px; color: #eed09b }
+  .studio-morning svg { width: 19px; height: 19px }
+  .studio-morning small { font-size: 13px }
+  #page-dashboard .desk-item summary { min-height: 68px; gap: 11px; padding: 9px 0 }
+  #page-dashboard .desk-number { font-size: 25px; padding-right: 10px }
+  #page-dashboard .desk-description strong { font-size: 17px }
+  #page-dashboard .desk-description small { font-size: 13px; margin-top: 3px }
+  #page-dashboard .desk-detail { font-size: 13px; padding: 4px 9px; min-height: 32px }
+  #page-dashboard .desk-agenda { margin: 2px 0; padding: 5px 0 8px }
+  #page-dashboard .desk-agenda ol { margin-top: 4px; gap: 14px 10px }
+  #page-dashboard .desk-agenda li span { font-size: 15px; margin-top: 2px }
+  #page-dashboard .desk-agenda time { font-size: 18px }
+  #page-dashboard .studio-status { padding: 13px 14px }
+  #page-dashboard .studio-link-title { font-size: 15px; gap: 6px; flex-wrap: wrap }
+  .studio-link-title svg { width: 17px; height: 17px }
+  .studio-status small { font-size: 13px }
+  .studio-status strong { font-size: 14px }
+  #page-dashboard .studio-status-row { margin-block: 8px 11px; border-radius: 16px }
+  #page-dashboard .studio-block [data-module=insights] { display: grid; grid-template-columns: minmax(0,1fr) }
+  .studio-layout-body { padding: 10px 16px 0 }
+  .studio-layout-body li { min-height: 52px }
+  .studio-layout-body li span { font-size: 15px; gap: 7px }
+  #studioLayoutDialog footer { font-size: 14px; gap: 4px; padding-bottom: 12px }
+  #studioLayoutDialog footer button { padding: 0 10px }
+}
+@media (max-width:370px) {
+  #page-dashboard .studio-status { padding-inline: 10px }
+  #page-dashboard .studio-pair .studio-link-title i,.studio-layout-body li span svg { display: none }
+  .studio-layout-body li { gap: 0 }
+  #page-dashboard .desk-toolbar time { width: 58px; max-width: 58px; font-size: 12px; word-break: keep-all; flex: none }
+  #page-dashboard .desk-head .v15-sync-disclosure strong { flex: 1 1 auto }
+  #page-dashboard .studio-status strong { font-size: 13px }
+}
+@media (prefers-reduced-motion:reduce) {
+  #page-dashboard .studio-status { transition: none }
+}
+
+
+/* Keep the editing controls accessible in landscape without covering the last row. */
+#studioLayoutDialog[open] .studio-layout-body {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  max-height: calc(100dvh - 39px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+#studioLayoutDialog ol { overflow-y: auto; overscroll-behavior: contain }
+#studioLayoutDialog li { scroll-margin-block: 4px }
+#studioLayoutDialog footer { position: static; background: none }
+#page-dashboard .studio-note:not(:empty) {
+  position: absolute; z-index: 6; inset-inline-end: 8px; top: 48px;
+  color: #caefe3; padding: 8px 14px; border-radius: 10px;
+  background: #20384a; box-shadow: 0 5px 30px #02081166; pointer-events: none
+}
+@media (max-height:440px) {
+  #studioLayoutDialog .studio-layout-body { padding-top: 3px }
+  #studioLayoutDialog footer { padding-block: 3px }
+  #studioLayoutDialog ol { margin-bottom: 0 }
+  #studioLayoutDialog :is(p,output) { margin-block: 2px; font-size: 12px }
+}
+@media (max-width:370px) {
+  #page-dashboard .desk-head .v15-sync-rail { margin-inline-start: 5px }
+  #page-dashboard .desk-head .v15-sync-disclosure summary { gap: 4px }
+  #page-dashboard .desk-head .v15-sync-disclosure strong { font-size: 12px }
+  #page-dashboard .desk-detail { display: none }
+  #page-dashboard .desk-item:first-of-type summary::after { content: '›'; color: #eacc96; font-size: 20px }
+  #page-dashboard .desk-description small { font-size: 12px }
+}

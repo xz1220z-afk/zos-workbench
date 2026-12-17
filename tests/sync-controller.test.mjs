@@ -282,3 +282,80 @@ test('stopping an active sync blocks a late snapshot from being applied', async 
   resolvePull([]);
   await assert.rejects(sync, { name: 'AbortError' });
 });
+
+test('local edits during a slow upload remain pending and coalesce into one follow-up', async () => {
+  const eventTarget = new EventTarget();
+  const clock = makeClock();
+  let release;
+  const uploads = [];
+  const item = { id: 'x', title: 'v1', revision: 1, deviceId: 'tab',
+    createdAt: '2026-01-01T01:00:00.000Z', updatedAt: '2026-01-01T01:00:00.000Z' };
+  let state = { tasks: [item] };
+  const c = createSyncController({
+    userId: 'one', deviceId: 'tab', eventTarget, clock,
+    readState: () => state, writeState: (next) => { state = next; },
+    transport: {
+      pull: async () => [],
+      upsert: async (rows) => {
+        uploads.push(rows[0].payload.title);
+        if (uploads.length === 1) await new Promise((resolve) => { release = resolve; });
+      },
+    },
+  });
+  c.start();
+  const first = c.sync();
+  await Promise.resolve();
+  state.tasks[0] = { ...item, title: 'v2', revision: 2 };
+  eventTarget.dispatchEvent(new Event('zos:local-change'));
+  eventTarget.dispatchEvent(new Event('zos:local-change'));
+  const fired = clock.flush();
+  release();
+  await Promise.all([first, fired]);
+  assert.equal(c.getStatus().phase, 'pending');
+  await clock.flush();
+  assert.deepEqual(uploads, ['v1', 'v2']);
+  assert.equal(c.getStatus().phase, 'complete');
+  c.stop();
+});
+
+test('a synchronous pull failure does not poison future retries', async () => {
+  const clock = makeClock();
+  let attempts = 0;
+  const c = createSyncController({
+    userId: 'one', deviceId: 'tab', clock, readState: () => ({}), writeState: () => {},
+    transport: { pull() { if (++attempts === 1) throw new Error('offline'); return []; } },
+  });
+  await assert.rejects(c.sync(), /offline/);
+  await clock.flush();
+  assert.equal(attempts, 2);
+  assert.equal(c.getStatus().phase, 'complete');
+});
+
+test('stop cancels outstanding conflict resolutions and denies stale commands', async () => {
+  let release;
+  let signal;
+  let writes = 0;
+  const c = createSyncController({
+    userId: 'one', deviceId: 'tab',
+    transport: {
+      upsert: (_rows, options) => new Promise((resolve) => {
+        signal = options?.signal;
+        release = resolve;
+      }),
+    },
+    saveBaseRevisions: () => assert.fail('old session cannot save revisions'),
+    readState: () => ({}), writeState: () => { writes++; },
+  });
+  const base = { id: 'item', revision: 2, createdAt: '2026-08-01T00:00:00.000Z', updatedAt: '2026-08-01T00:00:00.000Z' };
+  c.setConflicts([{
+    id: 'targets:item', recordId: 'item', entityType: 'targets',
+    local: { ...base, value: 1 }, remote: { ...base, value: 2 },
+  }]);
+  const pending = c.resolve('targets:item', 'remote');
+  c.stop();
+  release();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(signal.aborted, true);
+  await assert.rejects(c.resolve('targets:item', 'local'), /sync_stopped/);
+  assert.equal(writes, 1);
+});

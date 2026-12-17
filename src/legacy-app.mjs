@@ -1,11 +1,14 @@
-import { pageIdFromHash } from './app/router.mjs?v=2.12.6';
-import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.6';
-import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.6';
-import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.6';
+import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.12.7';
+import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.12.7';
+import { pageIdFromHash } from './app/router.mjs?v=2.12.7';
+import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.7';
+import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.7';
+import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.7';
 
-import { businessRecordRows } from './business-data-client.mjs?v=2.12.6';
-import { dateKey } from './app/calendar-range.mjs?v=2.12.6';
-import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
+import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.12.7';
+import { dateKey } from './app/calendar-range.mjs?v=2.12.7';
+import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.12.7';
+import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.7';
 
   function syncRequired(value, name) {
     if (!value) throw new Error(`${name} is required`);
@@ -26,11 +29,6 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
     return { ...record, updatedAt: timestamp, revision: (Number.isInteger(record.revision) && record.revision > 0 ? record.revision : 0) + 1, deviceId };
   }
   function markDeleted(record, options) { return { ...touchRecord(record, options), deletedAt: syncRequired(options.now, 'now') }; }
-  function selectLatestRecord(left, right) {
-    if (left.updatedAt !== right.updatedAt) return left.updatedAt > right.updatedAt ? left : right;
-    if (left.revision !== right.revision) return left.revision > right.revision ? left : right;
-    return left.deviceId >= right.deviceId ? left : right;
-  }
   function syncEndpoint(baseUrl, path) { return new URL(path, `${baseUrl.replace(/\/$/, '')}/`).toString(); }
   async function syncRequestJson(fetchImpl, url, options) {
     const response = await fetchImpl(url, options);
@@ -92,34 +90,19 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
     }
     const data = body ? JSON.parse(body) : {};
     if (data?.meta?.mode !== 'read_only') throw new Error('接口未返回只读数据');
+    if (source && source !== 'all') requireBusinessSource(data, source);
+    else {
+      requireBusinessSource(data, 'wanjia');
+      requireBusinessSource(data, 'huahuo');
+    }
     return data;
   }
-  function toCloudRow({ userId, entityType, record }) {
-    syncRequired(userId, 'userId'); syncRequired(entityType, 'entityType');
-    const metadata = { id: syncRequired(record.id, 'record.id'), createdAt: syncRequired(record.createdAt, 'record.createdAt'), updatedAt: syncRequired(record.updatedAt, 'record.updatedAt'), deletedAt: record.deletedAt || null, revision: syncRequired(record.revision, 'record.revision'), deviceId: syncRequired(record.deviceId, 'record.deviceId') };
-    return { user_id: userId, entity_type: entityType, record_id: metadata.id, payload: { ...record }, created_at: metadata.createdAt, updated_at: metadata.updatedAt, deleted_at: metadata.deletedAt, revision: metadata.revision, device_id: metadata.deviceId };
-  }
-  function fromCloudRow(row) { return { ...(row.payload || {}), id: syncRequired(row.record_id, 'row.record_id'), createdAt: syncRequired(row.created_at, 'row.created_at'), updatedAt: syncRequired(row.updated_at, 'row.updated_at'), deletedAt: row.deleted_at || null, revision: syncRequired(row.revision, 'row.revision'), deviceId: syncRequired(row.device_id, 'row.device_id') }; }
-  function indexRecords(records) { return new Map(records.map((record) => [record.id, record])); }
-  function applyRemoteSnapshot({ local, remoteRows, userId = 'sync-user' }) {
-    const remoteByEntity = new Map();
-    for (const row of remoteRows) { const records = remoteByEntity.get(row.entity_type) || []; records.push(fromCloudRow(row)); remoteByEntity.set(row.entity_type, records); }
-    const collections = {}, tombstones = [], uploads = [];
-    const entityTypes = new Set([...Object.keys(local), ...remoteByEntity.keys()]);
-    for (const entityType of entityTypes) {
-      const localById = indexRecords(local[entityType] || []), remoteById = indexRecords(remoteByEntity.get(entityType) || []), ids = new Set([...localById.keys(), ...remoteById.keys()]), live = [];
-      for (const id of ids) { const localRecord = localById.get(id), remoteRecord = remoteById.get(id), winner = !remoteRecord ? localRecord : !localRecord ? remoteRecord : selectLatestRecord(localRecord, remoteRecord); if (winner === localRecord && (!remoteRecord || winner !== remoteRecord)) uploads.push(toCloudRow({ userId, entityType, record: winner })); if (winner.deletedAt) tombstones.push({ ...winner, entity: entityType }); else live.push(winner); }
-      collections[entityType] = live;
-    }
-    return { collections, tombstones, uploads };
-  }
-
 (function() {
   'use strict';
 
-  const APP_VERSION = '2.12.6';
+  const APP_VERSION = '2.12.7';
   const PUBLIC_APP_URL = new URL('.', window.location.href).href;
-  const APP_RELEASE_DATE = '2026-08-17';
+  const APP_RELEASE_DATE = '2026-12-17';
 
   // ==================== DATA LAYER ====================
   const KEYS = { TASKS:'zos_tasks', INBOX:'zos_inbox', PROJECTS:'zos_projects', COMMANDS:'zos_commands', TOMBSTONES:'zos_tombstones', ONBOARDED:'zos_onboarded', DEVICE:'zos_device_id', SCHEMA:'zos_schema_version', SYNC_CONFIG:'zos_supabase_config', SYNC_SESSION:'zos_supabase_session' };
@@ -460,7 +443,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
     container.innerHTML = list.map(p => {
       const linkedTasks = tasks.filter(t => t.projectId === p.id);
       const doneCount = linkedTasks.filter(t => t.status === 'done').length;
-      return '<div class="project-card">' +
+      return '<div class="project-card" data-local-project-id="' + escapeHtml(p.id) + '" tabindex="-1">' +
         '<div class="project-card-header">' +
           '<div class="project-card-title">' + escapeHtml(p.name) + '</div>' +
           '<span class="tag ' + statusClasses[p.status] + '">' + statusTags[p.status] + '</span>' +
@@ -487,6 +470,18 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
       '</div>';
     }).join('');
   }
+
+  window.focusLocalProject = function (id) {
+    document.querySelectorAll('#projectFilter .filter-tab').forEach((button) => {
+      button.classList.toggle('active', button.dataset.filter === 'all');
+    });
+    renderProjects('all');
+    const card = [...document.querySelectorAll('[data-local-project-id]')].find((item) => item.dataset.localProjectId === id);
+    requestAnimationFrame(() => {
+      card?.focus();
+      card?.scrollIntoView({ block: 'center' });
+    });
+  };
 
   function openProjectAdd() {
     openModal('新建项目',
@@ -669,12 +664,14 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
   function hasBusinessSummary(source, summary) {
     var fields = source === 'wanjia' ? ['totalMerchants', 'activeMerchants', 'paymentGmv'] : ['activeProjects', 'pendingDeliveries', 'receivedAmount'];
     return !!summary && typeof summary === 'object' && fields.every(function(field) {
+      if (source === 'huahuo' && field === 'receivedAmount' && summary.receivedAmount === null) return true;
       return Object.prototype.hasOwnProperty.call(summary, field) && typeof summary[field] === 'number' && Number.isFinite(summary[field]);
     });
   }
   function businessSummaryMissingFields(source, summary) {
     var fields = source === 'wanjia' ? ['totalMerchants', 'activeMerchants', 'paymentGmv'] : ['activeProjects', 'pendingDeliveries', 'receivedAmount'];
     return fields.filter(function(field) {
+      if (source === 'huahuo' && field === 'receivedAmount' && summary && summary.receivedAmount === null) return false;
       return !summary || typeof summary !== 'object' || !Object.prototype.hasOwnProperty.call(summary, field) || typeof summary[field] !== 'number' || !Number.isFinite(summary[field]);
     });
   }
@@ -1054,7 +1051,12 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
   const businessCacheStore = createBusinessDataCache({ storage: localStorage });
   var commandCenterCacheWarnings = {};
   function businessDataCache() {
-    return businessCacheStore.load();
+    var cache = businessCacheStore.load();
+    if (cache.huahuo) cache.huahuo = normalizeSourceFacts('huahuo', {
+      ...cache.huahuo, contractVersion: cache.huahuo.contractVersion
+        || (cache.huahuo.summary?.outstandingAmount !== undefined ? '1.3' : null),
+    });
+    return cache;
   }
   function saveBusinessDataCache(cache, source) {
     var result = businessCacheStore.save(cache);
@@ -1146,7 +1148,8 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
     if (huahuoValid) {
       setBusinessValue('huahuoActiveProjects', String(huahuo.activeProjects));
       setBusinessValue('huahuoPendingDeliveries', String(huahuo.pendingDeliveries));
-      setBusinessValue('huahuoReceivedAmount', displayCurrency(huahuo.receivedAmount));
+      setBusinessValue('huahuoReceivedAmount', huahuo.receivedAmount == null || huahuo.unverifiedReceiptCount > 0
+        || (cache.huahuo.contractVersion === '1.3' && !huahuo.amountBasis) ? '待核验' : displayCurrency(huahuo.receivedAmount));
       if (huahuoEmpty) huahuoEmpty.style.display = 'none';
       if (huahuoStatus) huahuoStatus.textContent = '已读取缓存 · 更新于 ' + (cache.huahuo.fetchedAt || '未知时间') + ' · 只读';
       renderRecordList('huahuoRecordList', businessRecordRows(cache.huahuo), 'huahuo');
@@ -1205,7 +1208,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
         var projPayload = null;
         try {
           // 主路径：Edge Function（飞书只读代理），与 wanjia/huahuo 一致
-          var bdata = await fetchBusinessData({ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken });
+          var bdata = await fetchBusinessData({ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken, source: 'projects' });
           if (bdata && bdata.projects && Array.isArray(bdata.projects.projects)) {
             projPayload = bdata.projects; // { source:'projects', mode:'read_only', projects:[...] }
           }
@@ -1243,12 +1246,12 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
       var data = await fetchBusinessData({ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken, source: source });
       var cache = businessDataCache();
       if (source === 'wanjia') {
-        cache.wanjia = { summary: data.wanjia?.summary || {}, records: businessRecordRows(data.wanjia), fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
+        cache.wanjia = { ...data.wanjia, summary: data.wanjia?.summary || {}, records: businessRecordRows(data.wanjia), fetchedAt: data.meta?.fetchedAt || null };
       } else if (source === 'huahuo') {
-        cache.huahuo = { summary: data.huahuo?.summary || {}, records: businessRecordRows(data.huahuo), fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
+        cache.huahuo = normalizeSourceFacts('huahuo', { ...data.huahuo, contractVersion: data.huahuo?.contractVersion || '1.3', summary: data.huahuo?.summary || {}, records: businessRecordRows(data.huahuo), fetchedAt: data.meta?.fetchedAt || null });
       } else {
-        cache.wanjia = { summary: data.wanjia?.summary || {}, records: businessRecordRows(data.wanjia), fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
-        cache.huahuo = { summary: data.huahuo?.summary || {}, records: businessRecordRows(data.huahuo), fetchedAt: data.meta?.fetchedAt || new Date().toISOString() };
+        cache.wanjia = { ...data.wanjia, summary: data.wanjia?.summary || {}, records: businessRecordRows(data.wanjia), fetchedAt: data.meta?.fetchedAt || null };
+        cache.huahuo = normalizeSourceFacts('huahuo', { ...data.huahuo, contractVersion: data.huahuo?.contractVersion || '1.3', summary: data.huahuo?.summary || {}, records: businessRecordRows(data.huahuo), fetchedAt: data.meta?.fetchedAt || null });
       }
       var businessCacheResult = saveBusinessDataCache(cache, source);
       commandCenterSetReadError(source);
@@ -1543,21 +1546,21 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
   }
 
   function projectFilterState() {
-    var a = document.querySelector('#projectFilter .filter-tab.active');
+    var a = document.querySelector('#indexedProjectFilter .filter-tab.active');
     return a ? a.getAttribute('data-filter') : 'all';
   }
   window.setProjectFilter = function (btn) {
-    document.querySelectorAll('#projectFilter .filter-tab').forEach(function (b) { b.classList.remove('active'); });
+    document.querySelectorAll('#indexedProjectFilter .filter-tab').forEach(function (b) { b.classList.remove('active'); });
     btn.classList.add('active');
     renderProjectCenter();
   };
 
   function renderProjectCenter() {
     var index = projectIndexState || loadProjectIndex();
-    var list = document.getElementById('projectList');
+    var list = document.getElementById('indexedProjectList');
     var empty = document.getElementById('projectDataEmpty');
     var st = document.getElementById('projectDataStatus');
-    if (!index || !Array.isArray(index.projects) || index.projects.length === 0) {
+    if (!index || !Array.isArray(index.projects)) {
       if (list) list.innerHTML = '';
       if (empty) empty.style.display = '';
       setBusinessValue('projActiveCount', '—'); setBusinessValue('projRiskCount', '—'); setBusinessValue('projTotalCount', '—');
@@ -1574,6 +1577,10 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
     setBusinessValue('projTotalCount', String(index.projects.length));
     if (st) st.textContent = '已读取只读索引 · 更新于 ' + (index.scannedAt || '未知时间') + ' · 仅元数据';
     if (list) {
+      if (!rows.length) {
+        list.textContent = filter === 'all' ? '此次读取成功，项目索引为空。' : '当前分类暂无项目。';
+        return;
+      }
       list.innerHTML = rows.map(function (p) {
         return '<div class="project-card">' +
           '<div class="project-main">' +
@@ -1774,59 +1781,9 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
   };
 
   // ===== 今日驾驶舱 =====
-  // ---- 内联风险引擎（与 src/risk-detector.mjs 规则一致，前端只读聚合） ----
-  var RISK_DONE_STAGES = {
-    wanjia: ['已结束', '已结案', '已完成'],
-    huahuo: ['已结项', '已结案', '已完成', '已结束'],
-    project: ['已完成'],
-  };
-  function daysSinceIso(iso, asOf) {
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return Infinity;
-    return Math.floor((new Date(asOf).getTime() - d.getTime()) / 86400000);
-  }
-  function isDoneInline(record, kind) {
-    var done = RISK_DONE_STAGES[kind] || [];
-    var stage = record.stage || record.status || '';
-    return done.indexOf(stage) !== -1;
-  }
-  function hasUnfinishedInline(record, kind) {
-    if (kind === 'wanjia') return !!(record.nextAction && !/^(无|完成|结束|暂无)/.test(String(record.nextAction).trim()));
-    if (kind === 'huahuo') return record.deliveryStatus === '待交付' || record.deliveryStatus === '交付中' || record.revenueStatus === '待回款';
-    if (kind === 'project') return ['进行中', '已延期', '风险'].indexOf(record.status) !== -1;
-    return false;
-  }
-  function isHighRiskInline(record, kind) {
-    if (kind === 'wanjia') return record.riskLevel === '高';
-    if (kind === 'huahuo') return record.profitStatus === '亏损' || record.riskLevel === '高';
-    if (kind === 'project') return record.riskLevel === '高' || record.status === '风险' || record.status === '已延期';
-    return false;
-  }
-  function isRevenuePendingInline(record, kind) {
-    if (kind === 'wanjia') return record.revenueStatus === '待收款';
-    if (kind === 'huahuo') return record.revenueStatus === '待回款';
-    return false;
-  }
+  // One source of truth for the risk page, brief and decision queues.
   function detectRisksInline(records, kind, asOf) {
-    if (!Array.isArray(records)) return [];
-    var staleDays = 7, stuckDays = 14;
-    return records
-      .filter(function (r) { return !isDoneInline(r, kind); })
-      .map(function (r) {
-        var reasons = [];
-        var since = daysSinceIso(r.updatedAt, asOf);
-        if (since > staleDays) reasons.push({ code: 'stale', label: '超过 ' + staleDays + ' 天未更新（已停滞 ' + since + ' 天）', severity: since > stuckDays ? 'high' : 'medium' });
-        if (since > stuckDays) reasons.push({ code: 'stuck', label: '状态「' + (r.stage || r.status || '未知') + '」停留超过 ' + stuckDays + ' 天', severity: 'medium' });
-        if (hasUnfinishedInline(r, kind)) reasons.push({ code: 'unfinished', label: '存在未完成动作 / 交付 / 任务', severity: 'medium' });
-        if (isHighRiskInline(r, kind)) reasons.push({ code: 'high_risk', label: '内置高风险标记', severity: 'high' });
-        if (isRevenuePendingInline(r, kind)) reasons.push({ code: 'revenue_pending', label: '回款 / 收款待处理', severity: 'medium' });
-        if (!reasons.length) return null;
-        var name = r.merchantName || r.projectName || r.name || String(r.id);
-        var level = reasons.some(function (x) { return x.severity === 'high'; }) ? '高' : (reasons.some(function (x) { return x.severity === 'medium'; }) ? '中' : '低');
-        return { recordId: String(r.id), name: name, kind: kind, stage: r.stage || r.status || '', owner: r.owner || '', level: level, reasons: reasons };
-      })
-      .filter(Boolean)
-      .sort(function (a, b) { var o = { '高': 0, '中': 1, '低': 2 }; return o[a.level] - o[b.level]; });
+    return Array.isArray(records) ? detectRisks(records, kind, { asOf }) : [];
   }
   function riskPill(level) {
     var cls = level === '高' ? 'high' : (level === '中' ? 'mid' : 'low');
@@ -2123,7 +2080,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
         'lingli': '玲丽教育',
         'enterprise': '企业项目',
         'targets': '经营目标',
-        'health': '数据健康',
+        'health': '异常中心',
     'zos-brain': 'ZOS 企业大脑',
     'risk': '风险中心',
     'privacy': '隐私与数据',
@@ -2154,20 +2111,20 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
     item.dataset.navPriority = PRIMARY_NAVIGATION_PAGES.has(item.dataset.page) ? 'primary' : 'secondary';
   });
 
-  function applyNavigationMode(pageId) {
-    const expanded = shouldExpandNavigation({ mode: navigationMode, pageId: pageId || currentPage });
+  function applyNavigationMode(pageId, manual = false) {
+    const expanded = manual ? navigationMode === 'all' : shouldExpandNavigation({ mode: navigationMode, pageId: pageId || currentPage });
     sidebar.classList.toggle('show-all-navigation', expanded);
     const toggle = document.getElementById('navDensityToggle');
     if (!toggle) return;
     toggle.setAttribute('aria-expanded', String(expanded));
     const label = toggle.querySelector('[data-nav-toggle-label]');
-    if (label) label.textContent = navigationMode === 'all' ? '收起导航' : '全部功能';
+    if (label) label.textContent = expanded ? '收起导航' : '全部功能';
   }
 
   document.getElementById('navDensityToggle')?.addEventListener('click', function() {
-    navigationMode = navigationMode === 'all' ? 'focused' : 'all';
+    navigationMode = sidebar.classList.contains('show-all-navigation') ? 'focused' : 'all';
     try { localStorage.setItem(navigationPreferenceKey, navigationMode); } catch { /* Preference remains in memory. */ }
-    applyNavigationMode(currentPage);
+    applyNavigationMode(currentPage, true);
   });
   applyNavigationMode(currentPage);
 
@@ -2229,6 +2186,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
     });
     closeMobileMoreMenu(false);
     if (pageId === currentPage) {
+      if (window.innerWidth <= 1024) closeSidebar();
       if (options.focusPage) focusPageContent(target);
       return;
     }
@@ -2297,7 +2255,11 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
     el.addEventListener('click', function() { navigateTo(this.dataset.page, { focusPage: true }); });
   });
   document.addEventListener('keydown', function(event) {
-    if (event.key === 'Escape') closeMobileMoreMenu(true);
+    if (event.key !== 'Escape') return;
+    if (sidebar.classList.contains('open')) {
+      closeSidebar();
+      hamburger.focus();
+    } else closeMobileMoreMenu(true);
   });
 
   navigateFromLocation();
@@ -2374,10 +2336,12 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
   function openSidebar() {
     sidebar.classList.add('open');
     sidebarOverlay.classList.add('show');
+    hamburger.setAttribute('aria-expanded', 'true');
   }
   function closeSidebar() {
     sidebar.classList.remove('open');
     sidebarOverlay.classList.remove('show');
+    hamburger.setAttribute('aria-expanded', 'false');
   }
   hamburger.addEventListener('click', openSidebar);
   sidebarOverlay.addEventListener('click', closeSidebar);
@@ -2385,6 +2349,8 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
   let lastWidth = window.innerWidth;
   window.addEventListener('resize', function() {
     const w = window.innerWidth;
+    if (w < 768 && lastWidth >= 768) closeSidebar();
+    if (w >= 768 && lastWidth < 768) closeMobileMoreMenu(false);
     if (w > 1024 && lastWidth <= 1024) {
       closeSidebar();
       sidebar.classList.remove('collapsed');
@@ -2457,7 +2423,10 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.6';
   renderTodayView();
   fillSyncSettings();
   renderBusinessDataStates();
-  consumeSyncMagicLink();
+  // The owner login shell consumes and verifies its own callback before saving.
+  if (!document.getElementById('zosLoginRoot')) {
+    consumeSyncMagicLink();
+  }
   checkOnboarding();
   console.log('ZOS 跨端 AI 工作台 v' + APP_VERSION + ' 已就绪（' + APP_RELEASE_DATE + '）');
   console.log('新增：今日视图 · 新手引导 · 导入校验 · 跨端实测清单 · 公开链接管理');

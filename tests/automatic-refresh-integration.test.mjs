@@ -258,3 +258,127 @@ test('startup reads Huahuo and Wanjia through the protected endpoint despite a f
   assert.equal(app.viewModel().online, false);
   app.stop();
 });
+
+test('after stop, an old refresh cannot save decisions, write a brief, or restore source data', async () => {
+  let finish;
+  let started;
+  const pending = new Promise((resolve) => { finish = resolve; });
+  const ready = new Promise((resolve) => { started = resolve; });
+  const store = fakeStore();
+  let generated = 0;
+  const operatingLoop = {
+    async refresh() { started(); await pending; return { source: 'projects' }; },
+    getState: () => ({
+      decisions: [{ id: 'obsolete' }], targets: [], gaps: [], briefs: [], health: [], conflicts: [], approvals: [], sources: {},
+    }),
+    ensureDailyBrief() { generated++; return { id: 'obsolete-brief', date: '2026-08-02' }; },
+  };
+  const app = createCeoOsApplication({
+    document: { getElementById: () => null, addEventListener() {} },
+    storage: { getItem: () => 'device-1', setItem() {} }, store,
+    operatingRuntime: {
+      operatingLoop,
+      async loadIntelligence() { await pending; return { state: 'synced', items: [], fetchedAt: 'old' }; },
+      async loadExternalCalendar() { await pending; return { items: [], state: 'synced', fetchedAt: 'old' }; },
+      async loadKnowledgeContextStatus() { await pending; return { state: 'synced', count: 98 }; },
+    },
+    weatherFetchImpl: async () => { throw new Error('unavailable'); },
+    autoRefreshFactory: fakeAutoRefreshFactory([]),
+  });
+  await app.start();
+  await ready;
+  app.stop();
+  finish();
+  await app.whenIdle();
+  assert.deepEqual(store.load().collections.decisions, []);
+  assert.deepEqual(store.load().collections.inbox, []);
+  assert.equal(generated, 0);
+  assert.notEqual(app.runtime.externalCalendarFetchedAt, 'old');
+  assert.notEqual(app.runtime.intelligenceFetchedAt, 'old');
+  assert.notEqual(app.runtime.knowledgeContext?.count, 98);
+});
+
+test('a restarted application ignores late initialization and does not install duplicate polling', async () => {
+  let resolveOld;
+  let count = 0;
+  const calls = [];
+  const app = createCeoOsApplication({
+    document: { getElementById: () => null, addEventListener() {} },
+    storage: { getItem: () => 'device-1', setItem() {} }, store: fakeStore(),
+    hydrateHealth: async () => ++count === 1 ? new Promise((resolve) => { resolveOld = resolve; }) : [],
+    operatingRuntime: {},
+    weatherFetchImpl: async () => { throw new Error('unavailable'); },
+    autoRefreshFactory: fakeAutoRefreshFactory(calls),
+  });
+  await app.start();
+  const finishing = app.whenIdle();
+  app.stop();
+  await app.start();
+  await app.whenIdle();
+  resolveOld([]);
+  await finishing;
+  assert.equal(calls.filter((item) => item === 'controller:start').length, 1);
+  app.stop();
+});
+
+function isolatedRefresh(overrides = {}) {
+  const snapshots = {};
+  return createCeoOsApplication({
+    document: {getElementById:()=>null,addEventListener(){}},
+    storage: {getItem:()=>null,setItem(){}},store:fakeStore(),
+    operatingRuntime:{
+      operatingLoop:{
+        getState:()=>({decisions:[],targets:[],gaps:[],briefs:[],health:[],conflicts:[],approvals:[],sources:snapshots}),
+        refresh:async source => snapshots[source]={source, records:[]},ensureDailyBrief(){},confirmTargets(){},
+      },
+      syncController:{start(){},sync:async()=>({})},
+      loadExternalCalendar:async()=>({state:'synced',items:[]}),
+      loadIntelligence:async()=>({state:'synced',items:[]}),
+      ...overrides,
+    },
+    weatherFetchImpl:async()=>{throw new Error('fixture');},
+    autoRefreshFactory:fakeAutoRefreshFactory([]),
+  });
+}
+test('source authentication and timeouts cannot masquerade as owner login failure or an empty feed',async()=>{
+  const app=isolatedRefresh({
+    async loadExternalCalendar(){throw new Error('calendar_feishu_auth_failed');},
+    async loadIntelligence(){throw Object.assign(new Error('upstream authentication failure'),{safeCode:'feishu_auth_failed'});},
+  });
+  await app.start();
+  await app.whenIdle();
+  assert.deepEqual(app.runtime.autoRefresh.failed,[
+    {source:'intelligence',safeCode:'feishu_auth_failed'},
+    {source:'calendar',safeCode:'feishu_auth_failed'},
+  ]);
+  assert.equal(app.runtime.intelligenceState,'feishu_auth_failed');
+  app.stop();
+});
+test('parallel manual and automatic refresh share reads and late errors keep source status distinct', async()=>{
+  const calls={};
+  let release;
+  const wait=new Promise(r=>{release=r;});
+  const app=isolatedRefresh({
+    async loadIntelligence(){ calls.intel=(calls.intel||0)+1; await wait; throw new Error('source_timeout'); },
+    async loadExternalCalendar(){ calls.cal=(calls.cal||0)+1; await wait; return {state:'synced',items:[]}; },
+  });
+  await app.start();
+  await new Promise(r=>setImmediate(r));
+  const second=app.refreshAllSources();
+  release();
+  await Promise.all([second,app.whenIdle()]);
+  assert.deepEqual(calls,{intel:1,cal:1});
+  assert.equal(app.runtime.intelligenceState,'source_timeout');
+  app.stop();
+});
+test('a stalled push status cannot hold back startup refresh or revive a stopped session',async()=>{
+  let release;
+  const app=isolatedRefresh({pushClient:{status:()=>new Promise(r=>{release=r;})}});
+  await app.start();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(app.runtime.autoRefresh.phase,'idle');
+  app.stop();
+  release({publicKey:'obsolete'});
+  await new Promise(r=>setImmediate(r));
+  assert.notEqual(app.runtime.notificationPublicKey,'obsolete');
+});

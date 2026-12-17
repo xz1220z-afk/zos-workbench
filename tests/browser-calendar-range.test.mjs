@@ -102,3 +102,24 @@ test('protected browser readers and reminders obtain the current owner token per
   assert.equal(calls[0].token, 'Bearer first-token');
   assert.deepEqual(calls.slice(1).map((call) => call.token), Array(3).fill('Bearer renewed-token'));
 });
+
+test('the older app-only Feishu response cannot certify owner events or an empty calendar', async () => {
+  const store = {
+    load: () => ({collections:{tasks:[], decisions:[], targets:[], inbox:[]}, tombstones:[]}),
+    loadBaseRevisions: () => ({}), saveBaseRevisions() {}, replaceSnapshot() {},
+  };
+  const body = {source:'feishu',state:'synced',items:[{id:'unproven'}]};
+  const runtime = await createBrowserOperatingRuntime({
+    storage: signedInStorage(), store, deviceId:'d1',
+    fetchImpl: async url => jsonResponse(String(url).includes('zos-calendar-data') ? body : []),
+  });
+  const legacy = await runtime.loadExternalCalendar();
+  assert.equal(legacy.state,'owner_unverified');
+  assert.deepEqual(legacy.items,[]);
+  body.state = 'busy_only';
+  assert.equal((await runtime.loadExternalCalendar()).state,'busy_only');
+  body.scope = 'owner_primary'; body.state = 'synced';
+  assert.deepEqual((await runtime.loadExternalCalendar()).items,body.items);
+  body.source='ics'; delete body.scope;
+  assert.equal((await runtime.loadExternalCalendar()).state,'synced');
+});

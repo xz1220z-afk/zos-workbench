@@ -1,5 +1,5 @@
-import { selectLatestRecord } from './data-model.mjs?v=2.12.6';
-import { sanitizeSensitiveFields } from './app/sensitive-fields.mjs?v=2.12.6';
+import { compareRecordTimes, selectLatestRecord } from './data-model.mjs?v=2.12.7';
+import { sanitizeSensitiveFields } from './app/sensitive-fields.mjs?v=2.12.7';
 
 export const CRITICAL_ENTITY_TYPES = new Set([
   'decisions', 'targets', 'content_items', 'knowledge_cards', 'agent_runs',
@@ -117,9 +117,22 @@ function payloadsDiffer(left, right) {
     !== JSON.stringify(stableValue(businessPayload(right)));
 }
 
+// Equal records arrive as distinct objects. Re-uploading them feeds the realtime listener
+// and may re-send the entire inbox on every read. Compare only the persisted representation.
+function sameCloudVersion(local, remote) {
+  return local.revision === remote.revision && local.deviceId === remote.deviceId
+    && !local.deletedAt && !remote.deletedAt
+    && compareRecordTimes(local.createdAt, remote.createdAt) === 0
+    && compareRecordTimes(local.updatedAt, remote.updatedAt) === 0
+    && !payloadsDiffer(sanitizeSensitiveFields(local), remote);
+}
+
 function authoritativeTombstone(left, right) {
   if (!left?.deletedAt && !right?.deletedAt) return null;
-  if (left?.deletedAt && right?.deletedAt) return selectLatestRecord(left, right);
+  if (left?.deletedAt && right?.deletedAt) {
+    if (left.revision !== right.revision) return left.revision > right.revision ? left : right;
+    return selectLatestRecord(left, right);
+  }
   const deleted = left?.deletedAt ? left : right;
   const live = left?.deletedAt ? right : left;
   return (deleted?.revision || 0) >= (live?.revision || 0) ? deleted : null;
@@ -155,9 +168,20 @@ export function applyRemoteSnapshot({ local, remoteRows, userId = 'sync-user', b
       if (tombstone) {
         tombstones.push({ ...tombstone, entity: entityType });
         nextBaseRevisions[recordKey] = Math.max(localRecord?.revision || 0, remoteRecord?.revision || 0);
-        if (tombstone === localRecord && !remoteRecord?.deletedAt) {
+        if (tombstone === localRecord && (!remoteRecord?.deletedAt || localRecord.revision > remoteRecord.revision)) {
           uploads.push(toCloudRow({ userId, entityType, record: tombstone }));
         }
+        continue;
+      }
+
+      // A live record survived a deletion only because it was explicitly
+      // restored at a higher revision. A skewed device clock must not let
+      // the losing tombstone enter the live collection or a conflict.
+      if (localRecord?.deletedAt || remoteRecord?.deletedAt) {
+        const restored = localRecord.deletedAt ? remoteRecord : localRecord;
+        live.push(restored);
+        nextBaseRevisions[recordKey] = restored.revision;
+        if (restored === localRecord) uploads.push(toCloudRow({ userId, entityType, record: restored }));
         continue;
       }
 
@@ -183,7 +207,7 @@ export function applyRemoteSnapshot({ local, remoteRows, userId = 'sync-user', b
       }
 
       const winner = !remoteRecord ? localRecord : !localRecord ? remoteRecord : selectLatestRecord(localRecord, remoteRecord);
-      if (winner === localRecord && (!remoteRecord || winner !== remoteRecord)) {
+      if (winner === localRecord && (!remoteRecord || !sameCloudVersion(winner, remoteRecord))) {
         uploads.push(toCloudRow({ userId, entityType, record: winner }));
       }
       live.push(winner);

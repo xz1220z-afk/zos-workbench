@@ -21,13 +21,27 @@ function diagnosticEndpoint(baseUrl, diagnostic, tableName = '') {
   return url.toString();
 }
 
+// An unbounded source read also holds up the next automatic refresh. The
+// deadline covers both response headers and consumption of the body.
+async function readPayload(url, { anonKey, accessToken, fetchImpl, signal = AbortSignal.timeout(45_000) }) {
+  try {
+    const response = await fetchImpl(url, {
+      headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store', redirect: 'error', credentials: 'omit', signal,
+    });
+    const body = await response.text();
+    if (!response.ok) throw businessDataError(response.status, body);
+    return body ? JSON.parse(body) : {};
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || signal.reason?.name === 'TimeoutError') {
+      throw Object.assign(new Error('Business data request timeout'), { safeCode: 'source_timeout' });
+    }
+    throw error;
+  }
+}
+
 async function fetchDiagnostic({ url, anonKey, accessToken, diagnostic, tableName, fetchImpl }) {
-  const response = await fetchImpl(diagnosticEndpoint(url, diagnostic, tableName), {
-    headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` },
-  });
-  const body = await response.text();
-  if (!response.ok) throw businessDataError(response.status, body);
-  return body ? JSON.parse(body) : {};
+  return readPayload(diagnosticEndpoint(url, diagnostic, tableName), { anonKey, accessToken, fetchImpl });
 }
 
 export async function fetchWanjiaSchema({ url, anonKey, accessToken, fetchImpl = fetch }) {
@@ -57,11 +71,14 @@ function businessDataError(status, body) {
     feishu_read_failed: 'Feishu data read failed',
     feishu_request_failed: 'Feishu request failed',
   };
-  const reason = reasons[payload?.reason];
+  const code = typeof payload?.reason === 'string' && Object.hasOwn(reasons, payload.reason) ? payload.reason : null;
+  const reason = code && reasons[code];
   const missingFields = Array.isArray(payload?.missing_fields) && payload.missing_fields.length
     ? `: ${payload.missing_fields.join(', ')}`
     : '';
-  return new Error(reason ? `Business data request failed (${status}): ${reason}${missingFields}` : `Business data request failed (${status})`);
+  const error = new Error(reason ? `Business data request failed (${status}): ${reason}${missingFields}` : `Business data request failed (${status})`);
+  if (code) error.safeCode = code;
+  return error;
 }
 
 export function businessRecordRows(payload = {}) {
@@ -71,20 +88,34 @@ export function businessRecordRows(payload = {}) {
   return Array.isArray(payload?.projects) ? payload.projects : [];
 }
 
-export async function fetchBusinessData({ url, anonKey, accessToken, source, history = false, from, to, fetchImpl = fetch }) {
+// A successful transport response is not evidence that a particular source
+// was returned. Preserve legitimately empty lists while rejecting omissions.
+export function requireBusinessSource(data, source) {
+  const selected = data?.[source];
+  const records = selected?.records;
+  const rows = Array.isArray(records) ? records : records?.records;
+  const matches = (value) => (!value?.mode || value.mode === 'read_only')
+    && (!value?.source || value.source === source);
+  if (!selected || typeof selected !== 'object' || Array.isArray(selected)
+      || !matches(selected) || !matches(records)
+      || (records != null && !Array.isArray(rows))
+      || (!Array.isArray(rows) && !(source === 'projects' && Array.isArray(selected.projects))
+        && !(selected.summary && typeof selected.summary === 'object'
+          && !Array.isArray(selected.summary) && Object.keys(selected.summary).length))) {
+    throw new Error('业务数据响应不完整，请重新读取');
+  }
+  return selected;
+}
+
+export async function fetchBusinessData({ url, anonKey, accessToken, source, history = false, from, to, fetchImpl = fetch, signal }) {
   required(url, 'url');
   required(anonKey, 'anonKey');
   required(accessToken, 'accessToken');
 
-  const response = await fetchImpl(endpoint(url, source, { history, from, to }), {
-    headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` },
-  });
-  const body = await response.text();
-  if (!response.ok) throw businessDataError(response.status, body);
-  const data = body ? JSON.parse(body) : {};
+  const data = await readPayload(endpoint(url, source, { history, from, to }), { anonKey, accessToken, fetchImpl, signal });
   if (data?.meta?.mode !== 'read_only') throw new Error('Business data response is not read-only');
-  if (source) {
-    const selected = data?.[source] || {};
+  if (source && source !== 'all') {
+    const selected = requireBusinessSource(data, source);
     const normalized = {
       source,
       mode: data.meta.mode,

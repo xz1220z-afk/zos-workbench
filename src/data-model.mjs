@@ -58,10 +58,19 @@ export function markDeleted(record, options) {
   };
 }
 
+// Postgres may represent the browser's UTC instant with an offset and up to six fractional digits.
+export function compareRecordTimes(left, right) {
+  if (left === right) return 0;
+  const a = Date.parse(left), b = Date.parse(right);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return left > right ? 1 : -1;
+  if (a !== b) return a - b;
+  const micros = value => Number((String(value).match(/\.(\d+)/)?.[1] || '').padEnd(6, '0').slice(3, 6));
+  return micros(left) - micros(right);
+}
+
 export function selectLatestRecord(left, right) {
-  if (left.updatedAt !== right.updatedAt) {
-    return left.updatedAt > right.updatedAt ? left : right;
-  }
+  const order = compareRecordTimes(left.updatedAt, right.updatedAt);
+  if (order !== 0) return order > 0 ? left : right;
   if (left.revision !== right.revision) {
     return left.revision > right.revision ? left : right;
   }

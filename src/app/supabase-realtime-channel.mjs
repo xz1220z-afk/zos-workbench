@@ -34,6 +34,9 @@ export function createSupabaseRealtimeChannelFactory({
     let reconnect = null;
     let reconnectAttempt = 0;
     let reference = 0;
+    let reconnectActive = null;
+    let combinedFailures = 0;
+    let recordsOnly = false;
     const topic = 'realtime:public:zos_records';
 
     function nextRef() { reference += 1; return String(reference); }
@@ -41,7 +44,7 @@ export function createSupabaseRealtimeChannelFactory({
       if (!socket || socket.readyState !== 1) return false;
       const ref = nextRef();
       try { socket.send(JSON.stringify({ topic: targetTopic, event, payload, ref })); }
-      catch (error) { if (event === 'access_token') throw error; return false; }
+      catch { return false; }
       return ref;
     }
     function clearTimers() {
@@ -71,10 +74,18 @@ export function createSupabaseRealtimeChannelFactory({
       socket = current;
       let joinRef = null;
       let joined = false;
+      const requestJarvis = Boolean(onJarvisChange) && !recordsOnly;
+      let jarvisJoined = false;
       let heartbeatRef = null;
-      function reconnectChannel(safeCode) {
+      function reconnectChannel(safeCode, detail) {
         if (stopped || socket !== current) return;
+        if (requestJarvis && safeCode === 'realtime_subscription_failed') {
+          const reason = [detail?.response?.reason, detail?.message, detail?.reason, detail?.table];
+          if (++combinedFailures >= 2 || reason.some(value =>
+            typeof value === 'string' && value.includes('zos_jarvis_live'))) recordsOnly = true;
+        }
         socket = null;
+        reconnectActive = null;
         clearTimers();
         if (safeCode) {
           onStatus({ phase: 'attention', safeCode });
@@ -82,6 +93,7 @@ export function createSupabaseRealtimeChannelFactory({
         }
         scheduleReconnect();
       }
+      reconnectActive = reconnectChannel;
       current.addEventListener('open', () => {
         if (stopped || socket !== current) return;
         joinRef = send('phx_join', {
@@ -90,7 +102,7 @@ export function createSupabaseRealtimeChannelFactory({
             presence: { enabled: false },
             postgres_changes: [
               { event: '*', schema: 'public', table: 'zos_records', filter },
-              ...(onJarvisChange ? [{ event:'*',schema:'public',table:'zos_jarvis_live',filter }] : []),
+              ...(requestJarvis ? [{ event:'*',schema:'public',table:'zos_jarvis_live',filter }] : []),
             ],
           },
           access_token: token,
@@ -117,29 +129,54 @@ export function createSupabaseRealtimeChannelFactory({
         try { message = JSON.parse(event.data); } catch { return; }
         if (message?.topic === 'phoenix' && message.event === 'phx_reply'
             && heartbeatRef !== null && String(message.ref) === heartbeatRef) {
-          if (message.payload?.status === 'ok') heartbeatRef = null;
+          if (message.payload?.status === 'ok') {
+            heartbeatRef = null;
+            if (joined && jarvisJoined) combinedFailures = 0;
+          }
           else reconnectChannel('realtime_connection_failed');
           return;
         }
         if (message?.topic !== topic) return;
         if (message.event === 'phx_error' || message.event === 'phx_close'
             || (message.event === 'system' && message.payload?.status === 'error')) {
-          reconnectChannel('realtime_subscription_failed');
+          reconnectChannel('realtime_subscription_failed', message.payload);
           return;
         }
         if (!joined && joinRef && message.event === 'phx_reply' && String(message.ref) === joinRef) {
           if (message.payload?.status === 'ok') {
+            // Older replies omit the list. When supplied, the owner filter
+            // and required table must match before we accept a subscription.
+            const ack = message.payload.response?.postgres_changes;
+            const accepted = table => ack === undefined || (Array.isArray(ack) && ack.some(row =>
+              row?.table === table && row.schema === 'public' && row.filter === filter && row.event === '*'));
+            if (!accepted('zos_records')) {
+              reconnectChannel('realtime_subscription_failed', message.payload);
+              return;
+            }
             joined = true;
+            jarvisJoined = requestJarvis && accepted('zos_jarvis_live');
+            const limited = Boolean(onJarvisChange) && !jarvisJoined;
+            // Stay on this records-only connection. Try the optional table
+            // again at the next real reconnect, without bouncing the socket.
+            if (limited) {
+              recordsOnly = false;
+              combinedFailures = 1;
+            }
             reconnectAttempt = 0;
-            onStatus({ phase: 'connected', safeCode: null });
-            if (!stopped && socket === current) onJarvisChange?.();
+            onStatus({ phase: 'connected', safeCode: limited ? 'jarvis_realtime_unavailable' : null });
+            if (jarvisJoined && !stopped && socket === current) onJarvisChange();
           } else {
-            reconnectChannel('realtime_subscription_failed');
+            reconnectChannel('realtime_subscription_failed', message.payload);
           }
           return;
         }
-        if (message.event !== 'postgres_changes') return;
-        if (message.payload?.data?.table === 'zos_jarvis_live') { onJarvisChange?.(); return; }
+        if (!joined || message.event !== 'postgres_changes') return;
+        const table = message.payload?.data?.table || message.payload?.table;
+        if (table === 'zos_jarvis_live') {
+          if (jarvisJoined) onJarvisChange();
+          return;
+        }
+        if (table && table !== 'zos_records') return;
         const eventType = String(message?.payload?.data?.type || message?.payload?.type || 'CHANGE').toUpperCase();
         onChange({ eventType });
       });
@@ -151,6 +188,8 @@ export function createSupabaseRealtimeChannelFactory({
       start() {
         if (!stopped) return;
         stopped = false;
+        recordsOnly = false;
+        combinedFailures = 0;
         reconnectAttempt = 0;
         connect();
       },
@@ -158,7 +197,9 @@ export function createSupabaseRealtimeChannelFactory({
         required(nextToken, 'accessToken');
         if (nextToken === token) return;
         token = nextToken;
-        send('access_token', { access_token: token });
+        if (socket?.readyState === 1 && !send('access_token', { access_token: token })) {
+          reconnectActive?.('realtime_connection_failed');
+        }
       },
       stop() {
         if (stopped) return;
@@ -166,6 +207,7 @@ export function createSupabaseRealtimeChannelFactory({
         clearTimers();
         const current = socket;
         socket = null;
+        reconnectActive = null;
         try { current?.close?.(1000, 'client stop'); } catch { /* Socket is already closed. */ }
         onStatus({ phase: 'stopped', safeCode: null });
       },

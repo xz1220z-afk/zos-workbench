@@ -69,7 +69,8 @@ test('异常状态：脏阶段 / 脏日期被归一化而非崩溃', () => {
   assert.equal(r.stage, '执行中'); // 未知阶段回落到默认
   assert.equal(r.updatedAt, new Date(0).toISOString()); // 无效日期回落到 epoch
   const h = extractHuahuoRecord({ id: 'b', projectName: '项目', shootingDate: '乱码' });
-  assert.equal(h.shootingDate, new Date(0).toISOString());
+  assert.equal(h.shootingDate, null); // 缺少可验证日期，不能生成 1970 年日程
+  assert.equal(h.updatedAt, null);
 });
 
 test('异常状态：无法解析的 updatedAt 不制造停滞风险', () => {

@@ -35,7 +35,7 @@ test('requests only the selected business source when a page refreshes', async (
     source: 'wanjia',
     fetchImpl: async (url, options) => {
       request = { url, options };
-      return new Response(JSON.stringify({ meta: { mode: 'read_only' } }), { status: 200 });
+      return new Response(JSON.stringify({ meta: { mode: 'read_only' }, wanjia: { records: [] } }), { status: 200 });
     },
   });
 
@@ -163,4 +163,31 @@ test('Huahuo project details render a nested ERP record and its Shanghai date', 
   assert.match(node.innerHTML, /阶段：执行中/);
   assert.match(node.innerHTML, /拍摄：2026-09-05/);
   assert.doesNotMatch(node.innerHTML, /暂无明细记录/);
+});
+
+test('business read deadlines cover the response body and return a safe timeout code', async () => {
+  let options;
+  await assert.rejects(fetchBusinessData({
+    url:'https://project.supabase.co', anonKey:'public', accessToken:'fake', source:'projects',
+    fetchImpl:async (_url, init) => {
+      options=init;
+      return {ok:true, text:async()=>{throw Object.assign(new Error('private details'),{name:'TimeoutError'});}};
+    }
+  }),error=>error.safeCode==='source_timeout' && !error.message.includes('private'));
+  assert.ok(options.signal instanceof AbortSignal);
+  assert.equal(options.cache,'no-store');
+  assert.equal(options.redirect,'error');
+});
+
+test('remote failure codes are allowlisted and never interpreted as owner auth errors',async()=>{
+  for (const reason of ['feishu_auth_failed','feishu_configuration_missing','feishu_permission_denied','__proto__','other_private_failure']) {
+    await assert.rejects(fetchBusinessData({
+      url:'https://project.supabase.co',anonKey:'public',accessToken:'fake',source:'projects',
+      fetchImpl:async()=>Response.json({reason},{status:502})
+    }),error=>{
+      assert.equal(error.safeCode,reason.startsWith('feishu_')?reason:undefined);
+      assert.doesNotMatch(error.message,/object Object|private_failure/);
+      return true;
+    });
+  }
 });

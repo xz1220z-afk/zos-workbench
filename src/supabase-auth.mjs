@@ -8,10 +8,13 @@ function endpoint(baseUrl, path) {
 }
 
 async function requestJson(fetchImpl, url, options) {
-  const response = await fetchImpl(url, options);
+  const response = await fetchImpl(url, {
+    ...options, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
+  });
   const body = await response.text();
   if (!response.ok) throw Object.assign(new Error(`Supabase Auth request failed (${response.status})`), { status: response.status });
-  return body ? JSON.parse(body) : {};
+  try { return body ? JSON.parse(body) : {}; }
+  catch { throw new Error('Supabase Auth response invalid'); }
 }
 
 export function magicLinkFragment(value) {
@@ -39,8 +42,9 @@ export function createSupabaseAuth({ url, anonKey, fetchImpl = fetch }) {
     async requestOtp(email, redirectTo) {
       required(email, 'email');
       const body = { email, create_user: false };
-      if (redirectTo) body.email_redirect_to = redirectTo;
-      await requestJson(fetchImpl, endpoint(url, '/auth/v1/otp'), {
+      const target = new URL(endpoint(url, '/auth/v1/otp'));
+      if (redirectTo) target.searchParams.set('redirect_to', redirectTo);
+      await requestJson(fetchImpl, target.href, {
         method: 'POST', headers, body: JSON.stringify(body),
       });
     },
@@ -67,7 +71,6 @@ export function createSupabaseAuth({ url, anonKey, fetchImpl = fetch }) {
       required(refreshToken, 'refreshToken');
       const response = await requestJson(fetchImpl, endpoint(url, '/auth/v1/token?grant_type=refresh_token'), {
         method: 'POST', headers, body: JSON.stringify({ refresh_token: refreshToken }),
-        signal: globalThis.AbortSignal?.timeout?.(15000),
       });
       return sessionFromResponse(response);
     },

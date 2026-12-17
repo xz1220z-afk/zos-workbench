@@ -197,3 +197,85 @@ test('stale reconnect callbacks cannot replace a restarted socket', () => {
   assert.deepEqual(timer.counts(), {timeouts:0,intervals:1});
   channel.stop();
 });
+
+function optionalFeedHarness() {
+  const {Socket, sockets} = socketHarness();
+  const timer = clock(), statuses = [], changes = [];
+  let reads = 0;
+  const filter = 'user_id=eq.fixture';
+  const channel = createSupabaseRealtimeChannelFactory({
+    url: 'https://sample.invalid', anonKey: 'fixture', WebSocketImpl: Socket, clock: timer,
+    onJarvisChange: () => { reads++; },
+  })({userId: 'fixture', filter, accessToken: 'first', onChange: change => changes.push(change),
+    onStatus: status => statuses.push(status)});
+  function open() {
+    timer.flushTimeouts();
+    const socket = sockets.at(-1);
+    socket.open();
+    const join = socket.sent[0];
+    const frame = (event, payload) => socket.emit('message', {data:JSON.stringify({
+      topic: join.topic, ref: join.ref, event, payload,
+    })});
+    return {socket, frame, join, subscriptions: join.payload.config.postgres_changes};
+  }
+  channel.start();
+  return { channel, timer, open, filter, changes, reads: () => reads, latest: () => statuses.at(-1) };
+}
+
+test('an unavailable optional feed falls back to private records and recovers both on the next connection', async () => {
+  const h = optionalFeedHarness();
+  const first = h.open();
+  assert.equal(first.subscriptions.length, 2);
+  first.frame('phx_reply', {status:'error', response:{reason:'cannot subscribe to zos_jarvis_live'}});
+  await h.channel.setAccessToken('renewed');
+  const second = h.open();
+  assert.equal(second.join.payload.access_token, 'renewed');
+  assert.deepEqual(second.subscriptions, [{event:'*', schema:'public', table:'zos_records', filter:h.filter}]);
+  second.frame('phx_reply',{status:'ok'});
+  assert.equal(h.latest().phase,'connected');
+  assert.equal(h.latest().safeCode,'jarvis_realtime_unavailable');
+  first.frame('postgres_changes',{data:{table:'zos_jarvis_live',type:'UPDATE'}});
+  second.frame('postgres_changes',{data:{table:'zos_jarvis_live',type:'UPDATE'}});
+  second.frame('postgres_changes',{data:{table:'zos_records',type:'UPDATE'}});
+  assert.deepEqual(h.changes,[{eventType:'UPDATE'}]);
+  assert.equal(h.reads(),0);
+  second.socket.close();
+  const next = h.open();
+  assert.deepEqual(next.subscriptions.map(row=>[row.table,row.filter]),[['zos_records',h.filter],['zos_jarvis_live',h.filter]]);
+  next.frame('phx_reply',{status:'ok',response:{postgres_changes:next.subscriptions}});
+  assert.equal(h.latest().safeCode,null);
+  assert.equal(h.reads(),1);
+  h.channel.stop();
+  assert.deepEqual(h.timer.counts(),{timeouts:0,intervals:0});
+});
+
+test('repeated generic subscription failures after join do not loop forever on two tables', () => {
+  const h = optionalFeedHarness();
+  for (let i=0;i<2;i++) {
+    const current = h.open();
+    assert.equal(current.subscriptions.length,2);
+    current.frame('phx_reply',{status:'ok'});
+    current.frame('system',{status:'error'});
+  }
+  const fallback = h.open();
+  assert.deepEqual(fallback.subscriptions.map(row => row.table),['zos_records']);
+  fallback.frame('phx_reply',{status:'error'});
+  assert.equal(h.latest().phase,'reconnecting');
+  assert.deepEqual(h.open().subscriptions.map(row=>row.table),['zos_records']);
+  h.channel.stop();
+});
+
+test('partial acknowledgements identify missing optional or required subscriptions without widening filters', () => {
+  const h = optionalFeedHarness();
+  const first = h.open();
+  first.frame('phx_reply',{status:'ok',response:{postgres_changes:[first.subscriptions[0]]}});
+  assert.equal(h.latest().phase,'connected');
+  assert.equal(h.latest().safeCode,'jarvis_realtime_unavailable');
+  assert.equal(h.reads(),0);
+  first.socket.close();
+  const second = h.open();
+  second.frame('phx_reply',{status:'ok',response:{postgres_changes:[{...second.subscriptions[0],filter:'user_id=eq.other'}]}});
+  assert.equal(h.latest().phase,'reconnecting');
+  assert.equal(h.reads(),0);
+  h.channel.stop();
+});

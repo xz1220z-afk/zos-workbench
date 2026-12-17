@@ -298,6 +298,175 @@ test('a successful connection check restores the session only after owner verifi
   assert.deepEqual(checks, ['connection', 'refresh', 'owner']);
 });
 
+test('late startup verification cannot undo logout in a different tab', async () => {
+  const storage = createMemoryStorage({ [AUTH_STORAGE_KEYS.session]: JSON.stringify(session()) });
+  let complete;
+  const gate = createAuthGate({
+    storage, deviceId: 'tab', auth: { refreshSession: async () => session('owner-user', 'new') },
+    verifyOwner: () => new Promise((resolve) => { complete = resolve; }),
+  });
+  const boot = gate.bootstrap();
+  await Promise.resolve();
+  storage.removeItem(AUTH_STORAGE_KEYS.session);
+  complete({ state: 'authorized' });
+  assert.equal((await boot).status, 'signed_out');
+  assert.equal(gate.getSession(), null);
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session), null);
+});
+
+test('renewal does not erase a different owner who signed in elsewhere', async () => {
+  const now = Date.parse('2026-12-10T01:00:00Z');
+  const storage = createMemoryStorage();
+  let complete;
+  const gate = createAuthGate({
+    storage, deviceId: 'tab', now: () => new Date(now),
+    auth: {
+      signInWithPassword: async () => expiringSession('before', now + 1000),
+      refreshSession: () => new Promise((resolve) => { complete = resolve; }),
+    },
+    verifyOwner: async () => ({ state: 'authorized' }),
+  });
+  await gate.signInWithPassword('example@example.com', 'example');
+  const old = gate.getAccessToken();
+  await Promise.resolve();
+  const other = JSON.stringify(session('other'));
+  storage.setItem(AUTH_STORAGE_KEYS.session, other);
+  storage.setItem(AUTH_STORAGE_KEYS.lease, 'other-lease');
+  complete(expiringSession('new', now + 3600_000));
+  await assert.rejects(old, /authentication_required/);
+  assert.equal(gate.getState().status, 'signed_out');
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session), other);
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.lease), 'other-lease');
+});
+
+test('storage owner change notifies the old workspace immediately without a new request', async () => {
+  const storage = createMemoryStorage();
+  const eventTarget = new EventTarget();
+  const gate = createAuthGate({
+    storage, eventTarget, deviceId: 'tab', auth: { signInWithPassword: async () => session() },
+    verifyOwner: async () => ({ state: 'authorized' }),
+  });
+  const states = [];
+  const unsubscribe = gate.subscribe((state) => states.push(state.status));
+  await gate.signInWithPassword('example@example.com', 'example');
+  const signal = () => eventTarget.dispatchEvent(Object.assign(new Event('storage'), { key: AUTH_STORAGE_KEYS.session }));
+  storage.setItem(AUTH_STORAGE_KEYS.session, JSON.stringify(session('owner-user', 'rotated')));
+  signal();
+  assert.equal(states.at(-1), 'authorized');
+  storage.setItem(AUTH_STORAGE_KEYS.session, JSON.stringify(session('other')));
+  signal();
+  assert.equal(states.at(-1), 'signed_out');
+  assert.equal(gate.getSession(), null);
+  unsubscribe();
+});
+
+test('logout during password exchange cannot be reversed by its delayed result', async () => {
+  let complete;
+  const storage = createMemoryStorage();
+  const gate = createAuthGate({
+    storage, deviceId: 'tab',
+    auth: { signInWithPassword: () => new Promise((resolve) => { complete = resolve; }) },
+    verifyOwner: async () => ({ state: 'authorized' }),
+  });
+  const login = gate.signInWithPassword('example@example.com', 'example');
+  await gate.signOut();
+  complete(session());
+  assert.equal((await login).status, 'signed_out');
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session), null);
+});
+
+test('starting explicit OTP login invalidates an older automatic restore', async () => {
+  const stored = JSON.stringify(session());
+  const storage = createMemoryStorage({ [AUTH_STORAGE_KEYS.session]: stored });
+  let complete;
+  const gate = createAuthGate({
+    storage, deviceId: 'tab',
+    auth: {
+      refreshSession: () => new Promise((resolve) => { complete = resolve; }),
+      requestOtp: async () => {},
+    },
+    verifyOwner: async () => ({ state: 'authorized' }),
+  });
+  const old = gate.bootstrap();
+  await gate.requestOtp('example@example.com');
+  complete(session('owner-user', 'late'));
+  await old;
+  assert.equal(gate.getState().reason, 'otp_sent');
+  assert.equal(gate.getSession(), null);
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session), stored);
+});
+
+test('a temporary owner lookup error keeps the last verified session locked for a later retry', async () => {
+  const saved=JSON.stringify(session());
+  const storage=createMemoryStorage({[AUTH_STORAGE_KEYS.session]:saved});
+  let available=false;
+  const gate=createAuthGate({
+    storage,deviceId:'tab',
+    auth:{refreshSession:async()=>session('owner-user','new')},
+    verifyOwner:async()=>{
+      if(!available)throw Object.assign(new Error('temporary'),{status:503});
+      return {state:'authorized'};
+    },
+  });
+  assert.equal((await gate.bootstrap()).reason,'session_recheck_required');
+  assert.equal(gate.getSession(),null);
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session),saved);
+  await assert.rejects(gate.getAccessToken(),/authentication_required/);
+  available=true;
+  assert.equal((await gate.bootstrap()).status,'authorized');
+  assert.equal(await gate.getAccessToken(),'access-new');
+});
+
+test('expired credentials offline relock a formerly verified workspace without deleting the renewal token',async()=>{
+  let timestamp=Date.parse('2026-12-17T00:00:00Z');
+  const original=expiringSession('old',timestamp+2000);
+  const storage=createMemoryStorage();
+  let online=false;
+  const gate=createAuthGate({
+    storage,deviceId:'tab',isOnline:()=>online,now:()=>new Date(timestamp),
+    auth:{signInWithPassword:async()=>original,refreshSession:async()=>expiringSession('new',timestamp+3600_000)},
+    verifyOwner:async()=>({state:'authorized'}),
+  });
+  await gate.signInWithPassword('owner@demo.invalid','fixture');
+  assert.equal(await gate.getAccessToken(),original.accessToken);
+  timestamp+=3000;
+  await assert.rejects(gate.getAccessToken(),/offline_verification_required/);
+  assert.equal(gate.getState().status,'blocked');
+  assert.equal(gate.getSession(),null);
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session),JSON.stringify(original));
+  online=true;
+  assert.equal((await gate.bootstrap()).status,'authorized');
+  assert.notEqual(await gate.getAccessToken(),original.accessToken);
+});
+
+test('a rejected owner check after rotation revokes the old token even if still briefly valid',async()=>{
+  const timestamp=Date.parse('2026-12-17T00:00:00Z');
+  const storage=createMemoryStorage();
+  let checks=0;
+  const gate=createAuthGate({
+    storage,deviceId:'tab',now:()=>new Date(timestamp),
+    auth:{signInWithPassword:async()=>expiringSession('old',timestamp+30_000),
+      refreshSession:async()=>expiringSession('new',timestamp+3600_000)},
+    verifyOwner:async()=>{if(++checks>1)throw Object.assign(new Error('denied'),{status:403});return {state:'authorized'};},
+  });
+  await gate.signInWithPassword('owner@demo.invalid','fixture');
+  await assert.rejects(gate.getAccessToken(),/authentication_required/);
+  assert.equal(gate.getState().status,'signed_out');
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session),null);
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.lease),null);
+});
+
+test('a malformed sign-in result never reaches the owner endpoint and rate limits use a safe reason',async()=>{
+  const storage=createMemoryStorage();
+  let lookups=0;
+  const gate=createAuthGate({storage,deviceId:'tab',verifyOwner:async()=>{lookups++;return {state:'authorized'};},
+    auth:{signInWithPassword:async()=>({userId:'demo'}),requestOtp:async()=>{throw Object.assign(new Error('private'),{status:429});}}});
+  assert.equal((await gate.signInWithPassword('owner@demo.invalid','fixture')).status,'blocked');
+  assert.equal(lookups,0);
+  assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session),null);
+  assert.equal((await gate.requestOtp('owner@demo.invalid')).reason,'otp_rate_limited');
+});
+
 test('temporary owner verification failure keeps rotated credentials unusable until verified', async () => {
   const initial = session();
   const storage = createMemoryStorage({ [AUTH_STORAGE_KEYS.session]: JSON.stringify(initial) });
@@ -375,4 +544,20 @@ test('sign-out during owner recheck does not recreate the saved session or permi
   assert.equal(gate.canRecheck(),false);
   assert.equal(gate.getSession(),null);
   assert.equal(storage.getItem(AUTH_STORAGE_KEYS.session),null);
+});
+
+test('password login persistence survives refresh only on a trusted browser', async () => {
+  for (const keep of [true,false]) {
+    const storage=createMemoryStorage();
+    const auth={signInWithPassword:async()=>({...session(),accessToken:'x.eyJleHAiOjF9.x'}),
+      refreshSession:async()=>session('owner-user','2')};
+    const make=()=>createAuthGate({auth,storage,deviceId:'test',verifyOwner:async()=>({state:'authorized'})});
+    const gate=make();
+    await gate.signInWithPassword('a@example.org','dummy-secret',false,keep);
+    assert.equal(await gate.getAccessToken(),'access-2');
+    assert.equal(Boolean(storage.getItem(AUTH_STORAGE_KEYS.session)),keep);
+    assert.equal(Boolean(storage.getItem(AUTH_STORAGE_KEYS.lease)),keep);
+    assert.equal(JSON.stringify(storage.writes).includes('dummy-secret'),false);
+    assert.equal((await make().bootstrap()).status==='authorized',keep);
+  }
 });

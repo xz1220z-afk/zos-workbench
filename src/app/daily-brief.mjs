@@ -1,5 +1,6 @@
-import { buildTodayTop3 } from './priority-engine.mjs?v=2.12.6';
-import { partitionDecisions } from './decision-center.mjs?v=2.12.6';
+import { evidenceSummary } from './source-evidence.mjs?v=2.12.7';
+import { buildTodayTop3 } from './priority-engine.mjs?v=2.12.7';
+import { partitionDecisions } from './decision-center.mjs?v=2.12.7';
 
 export const CEO_BRIEF_SECTIONS = Object.freeze([
   'yesterday',
@@ -152,8 +153,9 @@ function buildSections(input = {}, date) {
     risks: stableValue(Array.isArray(input.risks) ? input.risks : []),
     decisions: stableValue(ceoDecisions),
     cashAndDelivery: {
-      wanjia: pickNumbers(input.wanjia?.summary, ['paymentGmv', 'redeemedGmv', 'estimatedCommission']),
-      huahuo: pickNumbers(input.huahuo?.summary, ['receivedAmount', 'outstandingAmount', 'pendingDeliveries']),
+      wanjia: pickNumbers(input.wanjia?.dataStatus && (input.wanjia.dataStatus.state !== 'realtime_validated'
+        || input.wanjia.dataStatus.validation !== 'passed') ? null : input.wanjia?.summary, ['paymentGmv', 'redeemedGmv', 'estimatedCommission']),
+      huahuo: pickNumbers(evidenceSummary('huahuo', input.huahuo), ['receivedAmount', 'outstandingAmount', 'pendingDeliveries']),
     },
     aiSuggestions: stableValue(Array.isArray(input.aiSuggestions) ? input.aiSuggestions.map(String) : []),
     freshness: stableValue(Array.isArray(input.health) ? input.health : []),

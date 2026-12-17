@@ -98,3 +98,96 @@ test('decision inbox limits history, exposes load more and renders a safe action
   assert.match(pending.innerHTML, /data-decision-action="reopen"/);
   assert.doesNotMatch(pending.innerHTML, /data-preview-decision/);
 });
+
+test('home distinguishes the business date, read time and missing values', () => {
+  const container = { innerHTML: '' };
+  const model = {
+    sources: {
+      wanjia: {
+        summary: { paymentGmv: 0 },
+        dataStatus: { state: 'realtime_validated', dataDate: '2026-12-09' },
+        fetchedAt: '2026-12-10T10:40:15Z',
+      },
+      huahuo: { fetchedAt: 'invalid' },
+    },
+    reminderQueue: [],
+  };
+
+  render(container, model);
+  assert.match(container.innerHTML, /万嘉网络<\/span><strong>¥0\.00<\/strong>.*数据截至 2026-12-09.*最近读取 2026-12-10 18:40（北京时间）/);
+  assert.match(container.innerHTML, /花火影像<\/span><strong>待核验<\/strong>.*数据截至 待核验.*最近读取 待核验/);
+
+  render(container, { ...model, online: false });
+  assert.match(container.innerHTML, /万嘉网络<\/span><strong>待核验<\/strong>.*数据截至 2026-12-09/);
+  assert.match(container.innerHTML, /提醒待核验/);
+  assert.doesNotMatch(container.innerHTML, /0 条提醒/);
+});
+
+test('confirmed business reads override an Edge offline signal without certifying other sources', () => {
+  const model = {
+    online: false,
+    sources: {
+      huahuo: { summary: { outstandingAmount: 0 }, fetchedAt: '2026-12-10T10:40:15Z' },
+      lingli: { summary: { received: 50 } },
+    },
+    autoRefresh: { phase: 'partial', succeeded: ['huahuo'], failed: [{ source: 'lingli' }] },
+  };
+  const desktop = { innerHTML: '' };
+  const mobile = { innerHTML: '' };
+  render(desktop, model);
+  renderMobile(mobile, model);
+  assert.match(desktop.innerHTML, /部分来源未更新/);
+  assert.doesNotMatch(desktop.innerHTML, /离线 · 使用缓存/);
+  for (const view of [desktop, mobile]) {
+    assert.match(view.innerHTML, /花火影像<\/span><strong>¥0\.00<\/strong>.*最近读取 2026-12-10 18:40/);
+    assert.match(view.innerHTML, /玲丽教育<\/span><strong>待核验<\/strong>/);
+  }
+});
+
+test('a calendar-only refresh failure leaves verified decision and intelligence counts visible', () => {
+  const container = { innerHTML: '' };
+  render(container, {
+    today: '2026-12-10',
+    autoRefresh: {
+      phase: 'partial', succeeded: ['sync', 'wanjia', 'huahuo', 'lingli', 'projects', 'intelligence'],
+      failed: [{ source: 'calendar', safeCode: 'source_timeout' }],
+    },
+    decisions: [], mustRead: [], calendarConflicts: [],
+  });
+  assert.match(container.innerHTML, /待我决策<\/span><strong>0<\/strong>/);
+  assert.match(container.innerHTML, /行业情报<\/span><strong>0<\/strong>/);
+  assert.match(container.innerHTML, /日历冲突<\/span><strong>待核验<\/strong>/);
+});
+
+test('home agenda uses the Beijing day and the full deadlines drawer includes every row', () => {
+  const container = { innerHTML: '' };
+  const calendar = [
+    { id: 'yesterday', title: '昨日旧日程', startAt: '2026-12-09T09:00:00+08:00' },
+    { id: 'today', title: '今天跨午夜日程', startAt: '2026-12-09T23:00:00+08:00', endAt: '2026-12-10T01:00:00+08:00' },
+    { id: 'tomorrow', title: '明日新日程', startAt: '2026-12-11T09:00:00+08:00' },
+    { id: 'private', title: '私人标题不能展示', privacy: 'private', startAt: '2026-12-10T15:00:00+08:00' },
+  ];
+  const work = Array.from({ length: 6 }, (_, index) => ({ title: `验收期限${index + 1}`, days: index + 1 }));
+  render(container, { today: '2026-12-10', calendar, importantDates: { work }, importantDatesPanel: 'work' });
+  assert.match(container.innerHTML, /今天跨午夜日程/);
+  assert.match(container.innerHTML, /个人安排/);
+  assert.doesNotMatch(container.innerHTML, /昨日旧日程|明日新日程|私人标题不能展示/);
+  const [page, dialog] = container.innerHTML.split('role="dialog"');
+  assert.doesNotMatch(page, /验收期限5|验收期限6/);
+  assert.match(dialog, /验收期限5.*验收期限6/);
+});
+
+test('home uses a validated complete-day snapshot rather than zero from an empty realtime view', () => {
+  const container = { innerHTML: '' };
+  const dataDate = '2026-12-09';
+  const status = { state: 'historical_snapshot', validation: 'passed', dataDate, latestRecordCount: 2 };
+  const source = {
+    dataStatus: status,
+    summary: { paymentGmv: 0 },
+    latestSnapshot: { dataDate, records: [{ dataDate, paymentGmv: 20.1 }, { dataDate, paymentGmv: 0 }] },
+  };
+  render(container, { today: '2026-12-10', sources: { wanjia: source } });
+  assert.match(container.innerHTML, /万嘉网络<\/span><strong>¥20\.10<\/strong>.*最近批次支付 GMV.*数据截至 2026-12-09/);
+  render(container, { today: '2026-12-10', sources: { wanjia: { ...source, dataStatus: { ...status, latestRecordCount: 3 } } } });
+  assert.match(container.innerHTML, /万嘉网络<\/span><strong>待核验<\/strong>/);
+});

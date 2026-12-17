@@ -18,7 +18,7 @@ test('company cockpit renders three evidence tiers and preserves specialist entr
   assert.match(root.innerHTML, /原始明细与专业工具/);
   assert.match(root.innerHTML, /商家增长/);
   assert.match(root.innerHTML, /进入商家 360/);
-  assert.match(root.innerHTML, /更新于/);
+  assert.match(root.innerHTML, /数据截至 待核验 · 最近读取 待核验/);
 });
 
 test('Lingli cash-in distinguishes missing facts from a verified zero', async () => {
@@ -29,7 +29,7 @@ test('Lingli cash-in distinguishes missing facts from a verified zero', async ()
   });
   for (const missing of [undefined, null, '', '   ', false]) {
     show(missing);
-    assert.match(container.innerHTML, /本月实收<\/span><strong>—<\/strong>/);
+    assert.match(container.innerHTML, /本月实收<\/span><strong>待核验<\/strong>/);
   }
   show(0);
   assert.match(container.innerHTML, /本月实收<\/span><strong>¥0\.00<\/strong>/);
