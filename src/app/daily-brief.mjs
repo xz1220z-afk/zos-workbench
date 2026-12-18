@@ -1,6 +1,6 @@
-import { evidenceSummary } from './source-evidence.mjs?v=2.12.7';
-import { buildTodayTop3 } from './priority-engine.mjs?v=2.12.7';
-import { partitionDecisions } from './decision-center.mjs?v=2.12.7';
+import { evidenceSummary } from './source-evidence.mjs?v=2.12.8';
+import { buildTodayTop3 } from './priority-engine.mjs?v=2.12.8';
+import { partitionDecisions } from './decision-center.mjs?v=2.12.8';
 
 export const CEO_BRIEF_SECTIONS = Object.freeze([
   'yesterday',

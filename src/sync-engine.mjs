@@ -1,5 +1,5 @@
-import { compareRecordTimes, selectLatestRecord } from './data-model.mjs?v=2.12.7';
-import { sanitizeSensitiveFields } from './app/sensitive-fields.mjs?v=2.12.7';
+import { compareRecordTimes, selectLatestRecord } from './data-model.mjs?v=2.12.8';
+import { sanitizeSensitiveFields } from './app/sensitive-fields.mjs?v=2.12.8';
 
 export const CRITICAL_ENTITY_TYPES = new Set([
   'decisions', 'targets', 'content_items', 'knowledge_cards', 'agent_runs',

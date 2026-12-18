@@ -6,9 +6,9 @@
 //
 // `asOf` is injectable so tests are deterministic.
 
-import { WANJIA_DONE_STAGES } from './wanjia-data.mjs?v=2.12.7';
-import { HUAHUO_DONE_STAGES } from './huahuo-data.mjs?v=2.12.7';
-import { excludedHuahuoProject } from './app/source-evidence.mjs?v=2.12.7';
+import { WANJIA_DONE_STAGES } from './wanjia-data.mjs?v=2.12.8';
+import { HUAHUO_DONE_STAGES } from './huahuo-data.mjs?v=2.12.8';
+import { excludedHuahuoProject } from './app/source-evidence.mjs?v=2.12.8';
 
 export const DEFAULT_STALE_DAYS = 7;
 export const DEFAULT_STUCK_DAYS = 14;

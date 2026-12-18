@@ -194,3 +194,26 @@ html:has(#studioLayoutDialog[open]), body:has(#studioLayoutDialog[open]) { overf
   #page-dashboard .desk-item:first-of-type summary::after { content: '›'; color: #eacc96; font-size: 20px }
   #page-dashboard .desk-description small { font-size: 12px }
 }
+
+/* Keep numeric columns steady while live values change. */
+body :is(time, .studio-status strong, .desk-metric, .company-overview strong, .business-companies strong) {
+  font-variant-numeric: tabular-nums;
+}
+body :is(.studio-status small, .desk-description small, .business-companies p) {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+body :is(button, a[href], summary, [role="button"]):focus-visible {
+  outline: 2px solid #efcb8f;
+  outline-offset: 2px;
+}
+@media (max-width:767px) {
+  #page-dashboard .studio-edit, .business-companies summary, .operating-edition summary {
+    min-height: 44px;
+  }
+  .operating-edition summary { padding-block: 10px; line-height: 1.55 }
+  #studioLayoutDialog footer { padding-bottom: max(12px, env(safe-area-inset-bottom)) }
+  body :is(input[type=text], input[type=email], input[type=password], input[type=search], textarea, select):focus {
+    font-size: max(16px, 1rem);
+  }
+}

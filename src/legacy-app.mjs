@@ -1,14 +1,14 @@
-import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.12.7';
-import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.12.7';
-import { pageIdFromHash } from './app/router.mjs?v=2.12.7';
-import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.7';
-import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.7';
-import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.7';
+import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.12.8';
+import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.12.8';
+import { pageIdFromHash } from './app/router.mjs?v=2.12.8';
+import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.8';
+import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.8';
+import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.8';
 
-import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.12.7';
-import { dateKey } from './app/calendar-range.mjs?v=2.12.7';
-import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.12.7';
-import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.7';
+import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.12.8';
+import { dateKey } from './app/calendar-range.mjs?v=2.12.8';
+import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.12.8';
+import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.8';
 
   function syncRequired(value, name) {
     if (!value) throw new Error(`${name} is required`);
@@ -100,7 +100,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.7';
 (function() {
   'use strict';
 
-  const APP_VERSION = '2.12.7';
+  const APP_VERSION = '2.12.8';
   const PUBLIC_APP_URL = new URL('.', window.location.href).href;
   const APP_RELEASE_DATE = '2026-12-17';
 

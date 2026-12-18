@@ -1,7 +1,8 @@
 // Preferences contain module identifiers only. Never add this device preference to the sync queue.
 export const HOME_MODULES = Object.freeze({
-  brief: '优先处理', agenda: '今日日程', alerts: '异常中心', runs: 'Agent 状态',
-  companies: '公司经营', insights: '数据与提醒',
+  brief: '优先处理', agenda: '今日日程', companies: '公司经营',
+  alerts: '异常中心', runs: 'Agent 状态',
+  insights: '数据与提醒',
 });
 const names = Object.keys(HOME_MODULES);
 const allowed = id => typeof id === 'string' && Object.hasOwn(HOME_MODULES, id);

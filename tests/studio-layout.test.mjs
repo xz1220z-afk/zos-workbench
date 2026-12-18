@@ -112,6 +112,13 @@ test('task and run links land on filtered, keyboard-focusable destination elemen
 test('all studio assets and the shared editor are registered for local and offline views',async()=>{
   const [html,sw]=await Promise.all(['index.html','sw.js'].map(p=>readFile(new URL('../'+p,import.meta.url),'utf8')));
   for(const key of ['home','layout','runs','alerts','brief'])assert.ok(sw.includes('src/app/studio-'+key+'.mjs'));
-  for(const key of ['studio','studio-runs','studio-alerts'])for(const source of [sw,html])assert.ok(source.includes('assets/'+key+'.css?v=2.12.7'));
+  for(const key of ['studio','studio-runs','studio-alerts'])for(const source of [sw,html])assert.ok(source.includes('assets/'+key+'.css?v=2.12.8'));
   assert.equal(html.match(/id="studioLayoutDialog"/g)?.length,1);
+});
+
+test('company summary precedes technical status only in the default layout', () => {
+  const order = ['brief','agenda','companies','alerts','runs','insights'];
+  assert.deepEqual(normalizeLayout().order,order);
+  const custom = {order:[...order].reverse(),hidden:['brief']};
+  assert.deepEqual(normalizeLayout(custom),custom);
 });

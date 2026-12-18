@@ -1,8 +1,8 @@
-import { huahuoOrderNote } from '../source-evidence.mjs?v=2.12.7';
-import { calendarLayout } from '../calendar-center.mjs?v=2.12.7';
-import { calendarEventCapabilities } from '../calendar-event.mjs?v=2.12.7';
-import { dateKey } from '../calendar-range.mjs?v=2.12.7';
-import { escapeHtml } from './view-utils.mjs?v=2.12.7';
+import { huahuoOrderNote } from '../source-evidence.mjs?v=2.12.8';
+import { calendarLayout } from '../calendar-center.mjs?v=2.12.8';
+import { calendarEventCapabilities } from '../calendar-event.mjs?v=2.12.8';
+import { dateKey } from '../calendar-range.mjs?v=2.12.8';
+import { escapeHtml } from './view-utils.mjs?v=2.12.8';
 
 const COMPANY_LABELS = { wanjia: '万嘉', huahuo: '花火', lingli: '玲丽', life: '个人', ceo: 'CEO' };
 const SOURCE_LABELS = {

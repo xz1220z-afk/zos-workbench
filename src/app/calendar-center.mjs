@@ -1,6 +1,6 @@
-import { excludedHuahuoProject, projectDate } from './source-evidence.mjs?v=2.12.7';
-import { calendarVisibleRange } from './calendar-range.mjs?v=2.12.7';
-import { expandRecurringEvents } from './calendar-recurrence.mjs?v=2.12.7';
+import { excludedHuahuoProject, projectDate } from './source-evidence.mjs?v=2.12.8';
+import { calendarVisibleRange } from './calendar-range.mjs?v=2.12.8';
+import { expandRecurringEvents } from './calendar-recurrence.mjs?v=2.12.8';
 
 function iso(value) {
   if (!value) return null;
@@ -62,14 +62,29 @@ function normalizeEvent(input, fallback = {}) {
   };
 }
 
+function cancelled(item) {
+  return !item || item.deletedAt || item.deleted_at || item.is_deleted === true
+    || /^(cancelled|canceled|deleted)$/i.test(String(item.status || '').trim());
+}
+
+function calendarRows(item) {
+  // Keep cancellation markers for recurrence expansion, even without a start time.
+  if (cancelled(item) || item.exceptionType === 'cancelled') {
+    const original = iso(item?.originalStartAt);
+    if (!item?.seriesId || !original) return [];
+    item = { ...item, startAt: original, exceptionType: 'cancelled' };
+  }
+  return [normalizeEvent(item, { source: 'user_calendar' })];
+}
+
 export function buildCalendar({
   tasks = [], projects = [], life = [], intelligence = [], calendar = [],
   countdowns: _countdowns = [], focusSessions = [],
 } = {}, options = {}) {
   const showFocus = options.showFocus === true;
   return [
-    ...calendar.map((item) => normalizeEvent(item, { source: 'user_calendar' })),
-    ...tasks.filter((item) => item.occupyCalendar !== false).map((item) => normalizeEvent(item, { source: 'local_task' })),
+    ...calendar.flatMap(calendarRows),
+    ...tasks.filter((item) => !cancelled(item) && item.occupyCalendar !== false).map((item) => normalizeEvent(item, { source: 'local_task' })),
     ...projects.filter((item) => !item.excludedFromOperations
       && (!(item.source === 'huahuo' || item.company === 'huahuo' || 'shootingDate' in item)
         || !excludedHuahuoProject(item)))

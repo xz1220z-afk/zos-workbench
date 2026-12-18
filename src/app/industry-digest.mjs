@@ -1,5 +1,5 @@
-import { buildOperatingBrief as rankBrief } from './operating-relevance.mjs?v=2.12.7';
-import { morningWindow } from './morning-brief.mjs?v=2.12.7';
+import { buildOperatingBrief as rankBrief } from './operating-relevance.mjs?v=2.12.8';
+import { morningWindow } from './morning-brief.mjs?v=2.12.8';
 
 const visible = source => source?.state === 'synced' || source?.state === 'sampled';
 const tick = value => value ? Date.parse(value) : NaN;

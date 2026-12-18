@@ -1,9 +1,9 @@
-import { liveSummary } from './live-monitor.mjs?v=2.12.7';
-import { formatBeijingReadTime } from './value-utils.mjs?v=2.12.7';
-import { homeAppearsOffline } from './homepage-presence.mjs?v=2.12.7';
-import { escapeHtml } from './views/view-utils.mjs?v=2.12.7';
-import { overdueDeadline } from './views/task-view.mjs?v=2.12.7';
-import { buildRunBoard } from './studio-runs.mjs?v=2.12.7';
+import { liveSummary } from './live-monitor.mjs?v=2.12.8';
+import { formatBeijingReadTime } from './value-utils.mjs?v=2.12.8';
+import { homeAppearsOffline } from './homepage-presence.mjs?v=2.12.8';
+import { escapeHtml } from './views/view-utils.mjs?v=2.12.8';
+import { overdueDeadline } from './views/task-view.mjs?v=2.12.8';
+import { buildRunBoard } from './studio-runs.mjs?v=2.12.8';
 
 const CATEGORIES = { all: '全部', data: '来源', tasks: '逾期', automation: '自动化', sync: '同步' };
 const SEVERITY = { critical: '优先处理', warning: '需关注', waiting: '待核验' };
@@ -129,6 +129,34 @@ function collectSources(model, add) {
     const reason=affected.length ? affected.join('、')+'未完整更新。其他可用来源继续供稿。' : detail;
     add({ ...target, id: 'source-' + source, source, category: 'data', severity,
       title: SOURCES[source] + ' · ' + message, detail:reason });
+  }
+
+  const history=rows(model.intelligenceSources?.intelligence_public?.providerHistory);
+  if (!offline && !denied && !checking && now && history.length && !evidence.has('intelligence')) {
+    const stale=history.every(r=>!(instant(r?.observed_at)>now-1800000 && instant(r?.observed_at)<=now));
+    const failed=history.filter(r=>Number.isSafeInteger(r?.failure_count) && r.failure_count>=2 &&
+      instant(r.observed_at)>now-1800000 && instant(r.observed_at)<=now).length;
+    if (stale || failed) add({id:'source-intelligence',source:'intelligence',category:'data',severity:'warning',
+      title: stale?'行业情报 · 巡检待核验':'行业情报 · '+failed+' 个渠道连续读取异常',
+      detail:stale?'最近半小时没有新巡检记录。':'展开公开渠道巡检，核对受影响的来源与最近成功时间。',
+      page:'intelligence',action:'查看情报'});
+  }
+  // A fresh cache receipt does not prove that the business date advanced.
+  if (!checking && !offline && !denied && validDay(model.today)) {
+    for (const key of ['wanjia', 'lingli']) {
+      if (evidence.has(key)) continue;
+      const day = model.sources?.[key]?.dataStatus?.dataDate;
+      if (!validDay(day)) continue;
+      const lag = (Date.parse(model.today) - Date.parse(day)) / 86400000;
+      const daily = key === 'wanjia';
+      // Allow the 08:45 D-1 export and two scheduled cache refreshes.
+      if (daily ? lag < 2 || (lag === 2 && now < Date.parse(model.today + 'T09:15:00+08:00'))
+                : day.slice(0,7) >= model.today.slice(0,7)) continue;
+      add({ ...DATA, id:'source-' + key, source:key, category:'data', severity:'warning',
+        title: SOURCES[key] + (daily ? ' · 昨日批次待核验' : ' · 本月实收待核验'),
+        detail: daily ? '最新业务日为 ' + day + '。请依次核对林客导出、截图、下载、飞书回读和工作台刷新。'
+          : '最近入账日期为 ' + day + '。请核对本月财务来源，实收暂不能按零计算。' });
+    }
   }
 
   const reliability = model.reliability || {};

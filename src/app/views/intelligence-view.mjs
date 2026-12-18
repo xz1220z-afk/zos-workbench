@@ -1,6 +1,6 @@
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.7';
-import { digestHeadline, latestFeishuCapture } from '../industry-digest.mjs?v=2.12.7';
-import { inIntelligenceWindow } from '../intelligence-center.mjs?v=2.12.7';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.8';
+import { digestHeadline, latestFeishuCapture } from '../industry-digest.mjs?v=2.12.8';
+import { inIntelligenceWindow } from '../intelligence-center.mjs?v=2.12.8';
 
 const COMPANY_LABELS = { wanjia: '万嘉', huahuo: '花火', lingli: '玲丽', ceo: 'CEO' };
 const SOURCE_LABELS = {
@@ -16,6 +16,31 @@ function displayTime(value) {
   return new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }).format(date);
+}
+
+const DESK_NAMES = {
+  chinanews_culture:'中新网文化',chinanews_society:'中新网社会',edu_yjjy:'阳江就业问答',
+  edu_bmh30:'百美汇校园新闻',edu_bmh31:'百美汇行业资讯',wj_lantern:'灯会采购公告',
+  meituan:'美团商家',chinanews_finance:'中新网财经',chinanews_edu:'中新网教育',chinajob:'中国就业网',
+  ebrun:'亿邦动力',canyin88:'红餐网',mca:'民政部',fengniao:'蜂鸟网',yj_bmzx:'阳江部门资讯',
+  yj_xqdt:'阳江县区动态',wj_local:'本地采购',wed_lokfu:'婚礼服务',wed_dayoo:'大洋网',wed_prn:'婚礼行业资讯',
+  wj_remote_terms:'异地服务条款',wj_remote_shop:'异地服务商',wj_promotion:'推广采购公告',wj_travel:'文旅采购',
+};
+
+function providerDetails(history,now) {
+  if (!Array.isArray(history)) return '';
+  const entries=history.filter(r=>r && /^[a-z][a-z0-9_-]{0,39}$/.test(r.provider) &&
+    Number.isSafeInteger(r.failure_count) && r.failure_count>=0 && Number.isFinite(Date.parse(r.observed_at))).slice(0,64);
+  if(!entries.length)return '<p class="industry-hold">渠道巡检记录待核验</p>';
+  const elapsed=r=>new Date(now).getTime()-Date.parse(r.observed_at);
+  const stale=r=>!(elapsed(r)>=0 && elapsed(r)<1800000);
+  const pending=entries.filter(r=>r.failure_count || stale(r)).length;
+  return '<details class="market-more"><summary>公开渠道巡检 · '+entries.length+' 个渠道，'+pending+' 个待核验</summary>'+
+    entries.map(r=>{
+      const label=Object.hasOwn(DESK_NAMES,r.provider)?DESK_NAMES[r.provider]:r.provider;
+      const status=stale(r)?'巡检已过期':r.failure_count?'连续 '+r.failure_count+' 次未完整读取':'读取正常';
+      return '<p><strong>'+escapeHtml(label)+'</strong> · '+status+' · 最近成功 '+escapeHtml(displayTime(r.last_success_at))+'</p>';
+    }).join('')+'</details>';
 }
 
 function publication(item) {
@@ -236,7 +261,7 @@ function briefing(items, fetchedAt, sources, now, preview, unknown, digest) {
   if (digest?.operating) {
     return `<section class="intelligence-daily-brief">
       ${digestBlock(digest,preview,preview?sources.intelligence_public:null)}
-      ${sourceHealth}
+      ${sourceHealth}${providerDetails(sources.intelligence_public?.providerHistory,now)}
     </section>`;
   }
   const recent = items.filter(item => item.status !== 'ignored' && inIntelligenceWindow(item, now, preview && !native ? 1 : 3));
@@ -253,7 +278,7 @@ function briefing(items, fetchedAt, sources, now, preview, unknown, digest) {
     <div class="intelligence-coverage">${coverage.map((item) => `<span><strong>${escapeHtml(item.label)} ${item.count}</strong><small>${item.count==='—' ? '待核验' : '条相关'}</small></span>`).join('')}</div>
     ${industryWatch(items,now,sources,preview)}
     ${digestBlock(digest,preview,preview?sources.intelligence_public:null)}
-    ${sourceHealth}
+    ${sourceHealth}${providerDetails(sources.intelligence_public?.providerHistory,now)}
   </section>`;
 }
 

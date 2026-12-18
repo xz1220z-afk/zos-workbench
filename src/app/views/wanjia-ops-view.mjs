@@ -1,6 +1,6 @@
-import { formatBeijingReadTime, formatBusinessDate } from '../value-utils.mjs?v=2.12.7';
-import { escapeHtml } from './view-utils.mjs?v=2.12.7';
-import { buildWanjiaOpsNavigation } from '../wanjia-ops-navigation.mjs?v=2.12.7';
+import { formatBeijingReadTime, formatBusinessDate } from '../value-utils.mjs?v=2.12.8';
+import { escapeHtml } from './view-utils.mjs?v=2.12.8';
+import { buildWanjiaOpsNavigation } from '../wanjia-ops-navigation.mjs?v=2.12.8';
 
 function safe(value, fallback = '待同步') {
   return value === null || value === undefined || value === '' ? fallback : escapeHtml(String(value));

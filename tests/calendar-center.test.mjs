@@ -102,3 +102,16 @@ test('multi-day events appear on every covered date and period filtering uses ov
     ['trip'],
   );
 });
+
+test('calendar omits cancelled tasks and events but keeps a recurrence cancellation marker', async () => {
+  const { expandRecurringEvents } = await import('../src/app/calendar-recurrence.mjs');
+  const startAt = '2026-08-03T02:00:00.000Z';
+  const deleted = [{status:'canceled'}, {status:'CANCELLED'}, {deletedAt:startAt},
+    {deleted_at:startAt}, {is_deleted:true}, {status:'deleted'}].map((row,i)=>({...row,id:String(i),startAt}));
+  const events = buildCalendar({tasks:deleted,calendar:[...deleted,
+    {id:'s',startAt,recurrenceRule:{frequency:'daily',interval:1,count:2}},
+    {id:'skip',seriesId:'s',originalStartAt:startAt,status:'cancelled'}]});
+  assert.equal(events.length,2);
+  const rows=expandRecurringEvents(events,{rangeStart:'2026-08-01',rangeEnd:'2026-08-06'});
+  assert.deepEqual(rows.map(r=>r.startAt),['2026-08-04T02:00:00.000Z']);
+});

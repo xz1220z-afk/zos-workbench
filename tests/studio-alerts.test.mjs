@@ -158,3 +158,25 @@ test('Feishu app authentication problems are not owner sign-in failures',()=>{
   assert.match(renderAlerts(model),/飞书应用认证失败/);
   assert.doesNotMatch(renderAlerts(model),/登录状态待恢复/);
 });
+
+test('successful transport cannot hide outdated finance or a missed daily batch',()=>{
+  const src=dataDate=>({dataStatus:{dataDate}});
+  const sources={wanjia:src('2026-12-14'),lingli:src('2026-07-16')};
+  const model={...base,sources};
+  assert.match(renderAlerts(model),/昨日批次待核验/);
+  assert.match(renderAlerts(model),/最近入账日期为 2026-07-16/);
+  assert.equal(buildAlerts(model).total,2);
+  assert.equal(buildAlerts({...model,autoRefresh:partial('wanjia','source_timeout')}).total,2);
+  assert.doesNotMatch(renderAlerts({...model,runNow:today+'T08:45:00+08:00'}),/昨日批次待核验/);
+  assert.equal(buildAlerts({...base,sources:{wanjia:src('2026-12-15'),lingli:src('2026-12-01')}}).total,0);
+});
+
+test('scheduled channel history distinguishes transient failures, stale reads and recovery',async()=>{
+  const {render}=await import('../src/app/views/intelligence-view.mjs');
+  for(const [n,at,show] of [[1,earlier,false],[2,earlier,true],[0,earlier,false],[0,'2026-12-15T00:00:00Z',true]]){
+    const m={...base,intelligenceSources:{intelligence_public:{providerHistory:[
+      {provider:'yj_bmzx',failure_count:n,observed_at:at,last_success_at:null}]}}};
+    assert.equal(buildAlerts(m).items.some(i=>i.id==='source-intelligence'),show);
+    const el={};render(el,m);assert.match(el.innerHTML,/阳江部门资讯/);
+  }
+});

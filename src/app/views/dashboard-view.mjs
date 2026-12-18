@@ -1,15 +1,15 @@
-import { digestHeadline } from '../industry-digest.mjs?v=2.12.7';
-import { buildMorningBrief } from '../studio-brief.mjs?v=2.12.7';
-import { composeHome, layoutButton } from '../studio-home.mjs?v=2.12.7';
-import { studioIcon } from '../studio-layout.mjs?v=2.12.7';
-import { evidenceSummary } from '../source-evidence.mjs?v=2.12.7';
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.7';
-import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.12.7';
-import { partitionDecisions } from '../decision-center.mjs?v=2.12.7';
-import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.12.7';
-import { latestWanjiaSnapshot, wanjiaMatchScope } from '../wanjia-ops-center.mjs?v=2.12.7';
-import { todayWorkEvents } from '../calendar-center.mjs?v=2.12.7';
-import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.12.7';
+import { digestHeadline } from '../industry-digest.mjs?v=2.12.8';
+import { buildMorningBrief } from '../studio-brief.mjs?v=2.12.8';
+import { composeHome, layoutButton } from '../studio-home.mjs?v=2.12.8';
+import { studioIcon } from '../studio-layout.mjs?v=2.12.8';
+import { evidenceSummary } from '../source-evidence.mjs?v=2.12.8';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.8';
+import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.12.8';
+import { partitionDecisions } from '../decision-center.mjs?v=2.12.8';
+import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.12.8';
+import { latestWanjiaSnapshot, wanjiaMatchScope } from '../wanjia-ops-center.mjs?v=2.12.8';
+import { todayWorkEvents } from '../calendar-center.mjs?v=2.12.8';
+import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.12.8';
 
 export { VIEW_STATES };
 

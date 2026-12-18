@@ -1,4 +1,4 @@
-import { escapeHtml } from './view-utils.mjs?v=2.12.7';
+import { escapeHtml } from './view-utils.mjs?v=2.12.8';
 
 function money(value) {
   return value === null || value === undefined || value === ''
