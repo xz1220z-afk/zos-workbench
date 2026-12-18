@@ -1,9 +1,9 @@
-import { renderLivePanel } from '../live-panel.mjs?v=2.12.8';
-import { buildRunBoard, renderRunBoard, runText } from '../studio-runs.mjs?v=2.12.8';
-import { formatBeijingReadTime } from '../value-utils.mjs?v=2.12.8';
-import { renderJarvisRemote } from '../jarvis-remote-view.mjs?v=2.12.8';
-import { AGENT_OS_CATEGORIES } from '../agent-os-center.mjs?v=2.12.8';
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.8';
+import { renderLivePanel } from '../live-panel.mjs?v=2.12.9';
+import { buildRunBoard, renderRunBoard, runText } from '../studio-runs.mjs?v=2.12.9';
+import { formatBeijingReadTime } from '../value-utils.mjs?v=2.12.9';
+import { renderJarvisRemote } from '../jarvis-remote-view.mjs?v=2.12.9';
+import { AGENT_OS_CATEGORIES } from '../agent-os-center.mjs?v=2.12.9';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.9';
 
 const FILTERS = Object.freeze([
   ['all', '全部可见'], ['shared', '总控与共享中台'], ['wanjia', '万嘉网络'],

@@ -1,6 +1,6 @@
-import { huahuoOrderNote, evidenceSummary } from '../source-evidence.mjs?v=2.12.8';
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.8';
-import { formatBeijingReadTime, formatBusinessDate, formatCurrency } from '../value-utils.mjs?v=2.12.8';
+import { huahuoOrderNote, evidenceSummary } from '../source-evidence.mjs?v=2.12.9';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.9';
+import { formatBeijingReadTime, formatBusinessDate, formatCurrency } from '../value-utils.mjs?v=2.12.9';
 
 function valueOf(item) {
   if (!item.available) return '待核验';

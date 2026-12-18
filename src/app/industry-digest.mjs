@@ -1,5 +1,5 @@
-import { buildOperatingBrief as rankBrief } from './operating-relevance.mjs?v=2.12.8';
-import { morningWindow } from './morning-brief.mjs?v=2.12.8';
+import { buildOperatingBrief as rankBrief } from './operating-relevance.mjs?v=2.12.9';
+import { morningWindow } from './morning-brief.mjs?v=2.12.9';
 
 const visible = source => source?.state === 'synced' || source?.state === 'sampled';
 const tick = value => value ? Date.parse(value) : NaN;
@@ -59,4 +59,54 @@ export function digestHeadline(digest) {
   if (!digest.total && digest.incomplete) return prefix+' · 部分来源待核验';
   const count=digest.total ? digest.total+' 条精选' : '暂无达标情报';
   return prefix+' · '+count + (digest.incomplete?' · 部分来源':'');
+}
+
+// Pure projection of the owner's visible edition. Dates are Beijing calendar days.
+function localEvent(item,day) {
+  if (!['阳江','阳西'].includes(item.area)||!['赛事获客','演出获客'].includes(item.topic)) return null;
+  const text=[item.title,item.factSummary].filter(Boolean).join(' ');
+  if (/取消|延期|推迟|已结束|落幕|收官/.test(text)) return null;
+  const published=Date.parse(item.publishedAt);
+  if (!Number.isFinite(published)) return null;
+  const year=new Date(published+28800000).getUTCFullYear();
+  const dates=new Set();
+  for(const m of text.matchAll(/(?:(20\d{2})年|(明年|今年))?(\d{1,2})月(\d{1,2})日/g)){
+    const y=m[1]?+m[1]:year+Number(m[2]==='明年');
+    const iso=[y,m[3].padStart(2,'0'),m[4].padStart(2,'0')].join('-');
+    const stamp=Date.parse(iso);
+    if(!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==iso)return null;
+    dates.add(stamp);
+  }
+  if(dates.size!==1)return null;
+  const days=([...dates][0]-Date.parse(day))/86400000;
+  return Number.isInteger(days)?days:null;
+}
+
+export function sixSections(digest={},decisions=[]){
+  const result={must:[],peer:[],local:[],risk:[],other:[],watch:[],approval:[],all:[]};
+  if(!digest || digest.awaiting || digest.historical || digest.unavailable)return result;
+  const fresh=[...(digest.items||[]),...(digest.more||[])];
+  const seen=new Set();
+  for(const item of [...fresh,...(digest.watch||[])]){
+    if(!item?.externalId||seen.has(item.externalId)||item.status==='ignored'||item.privacy==='private'||item.deletedAt)continue;
+    seen.add(item.externalId);
+    const days=localEvent(item,digest.day);
+    const tracked=!fresh.includes(item);
+    const dated=['赛事获客','演出获客'].includes(item.topic);
+    const urgent=days!==null&&days>=0&&days<=3;
+    const x={...item,tracked,days,urgent};
+    result.all.push(x);
+    if(tracked)result.watch.push(x);
+    if(urgent || (!tracked && item.score>=85 && (!dated || (days!==null&&days>=0))))result.must.push(x);
+    const group=x.kind==='风险'?'risk':/^(同行|本地供方动态)/.test(x.topic)?'peer':
+      days!==null&&days>=0?'local':'other';
+    result[group].push(x);
+  }
+  result.must.sort((a,b)=>(a.urgent?a.days:99)-(b.urgent?b.days:99)||b.score-a.score);
+  result.must=result.must.slice(0,3);
+  result.approval=(Array.isArray(decisions)?decisions:[]).filter(d=>d?.status==='open'&&d.requiresCeoDecision===true
+    && seen.has(d.externalId)&&!d.deletedAt&&!d.deleted_at&&d.privacy!=='private'&&!d.verificationReason
+    &&typeof d.question==='string'&&d.question.trim()&&Array.isArray(d.options)
+    &&new Set(d.options.filter(o=>typeof o==='string'&&o.trim()).map(o=>o.trim())).size>=2);
+  return result;
 }

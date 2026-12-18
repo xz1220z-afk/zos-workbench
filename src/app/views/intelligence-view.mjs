@@ -1,6 +1,6 @@
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.8';
-import { digestHeadline, latestFeishuCapture } from '../industry-digest.mjs?v=2.12.8';
-import { inIntelligenceWindow } from '../intelligence-center.mjs?v=2.12.8';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.9';
+import { sixSections, digestHeadline, latestFeishuCapture } from '../industry-digest.mjs?v=2.12.9';
+import { inIntelligenceWindow } from '../intelligence-center.mjs?v=2.12.9';
 
 const COMPANY_LABELS = { wanjia: '万嘉', huahuo: '花火', lingli: '玲丽', ceo: 'CEO' };
 const SOURCE_LABELS = {
@@ -177,56 +177,49 @@ function priceNotes(id,source) {
     ${parts.join('')}</div>`;
 }
 
-function operatingEdition(digest, preview, priceSource) {
-  const time = digest.generatedAt ? '07:30 截稿 · 后台生成于 '+displayTime(digest.generatedAt)
-    : digest.preview ? '07:30 前预览' : '07:30 截稿';
-  const note = [digest.day,'北京时间',time,preview?'本地只读':''].filter(Boolean).join(' · ');
-  const today = [...(digest.items || []),...(digest.more || [])];
-  const watch = digest.watch || [];
-  const efficiency = digest.efficiency || [];
-  const missing = digest.incomplete ? '部分来源待核验' : '本期暂无直接相关的经营情报';
-  const companies = BUSINESS_IDS.map(id=>{
-    const related = item=>item.relevantCompanies?.includes(id);
-    const fresh = today.filter(related);
-    const tracked = watch.filter(related);
-    const stories=[...fresh,...tracked];
-    const local=stories.filter(i=>i.area==='阳江').length;
-    const locality=local?`其中 ${local} 条来自阳江`:'暂未核到阳江本地动态';
-    const summary=stories.length&&stories.some(i=>i.area)?`<p class="market-summary">近 7 日 ${stories.length} 条，${locality}</p>`:'';
-    const renderOne=i=>operatingStory(i,fresh.includes(i)?'today':'watch',preview);
-    return `<section class="business-company" aria-label="${COMPANY_LABELS[id]}">
-      <h3>${COMPANY_LABELS[id]}</h3>
-      ${summary}
-      ${priceNotes(id,priceSource)}
-      ${stories.slice(0,2).map(renderOne).join('')}
-      ${stories.length>2?`<details class="market-more"><summary>其余 ${stories.length-2} 条经营动态</summary>${stories.slice(2).map(renderOne).join('')}</details>`:''}
-      ${fresh.length || tracked.length ? '' : `<p>${missing}</p>`}
-    </section>`;
-  }).join('');
-  const suggestions = today.filter(item=>item.suggestedAction).map(item=>{
-    const id = BUSINESS_IDS.find(key=>item.relevantCompanies?.includes(key));
-    const label = [COMPANY_LABELS[id],item.topic].filter(Boolean).join(' · ');
-    return `<li><div><span>${escapeHtml(label)}</span>${businessOwner(item)}</div>
-      <p>${escapeHtml(item.suggestedAction)}</p></li>`;
-  }).join('');
-  return `<section class="operating-edition" aria-label="行业晨报">
-    <header><div><small>${escapeHtml(note)}</small><h2>${escapeHtml(digestHeadline(digest))}</h2></div>
-      <p>24 小时精选${watch.length ? ` · 近 7 日另有 ${watch.length} 条跟踪` : ''}<br>经营评分达到 75 分入选，来源分仅供参考。</p></header>
-    <div class="business-companies">${companies}</div>
-    <section class="business-tools" aria-label="AI 与效率"><h3>AI 与效率</h3>
-      ${efficiency.length?efficiency.map(item=>operatingStory(item,'efficiency',preview)).join(''):`<p>${digest.incomplete?'部分来源待核验':'暂无可直接用于三家公司业务的工具更新'}</p>`}
-    </section>
-    <section class="business-suggestions" aria-label="今日经营建议"><h3>今日经营建议</h3>
-      ${suggestions?`<ul>${suggestions}</ul>`:`<p>${digest.incomplete?'部分来源待核验，暂不建议行动。':'本期没有需要新增的经营动作。'}</p>`}
-    </section>
+function operatingEdition(digest, preview, priceSource, decisions) {
+  const m=sixSections(digest,decisions);
+  const when=digest.generatedAt?'后台生成于 '+displayTime(digest.generatedAt):'预览';
+  const company=x=>COMPANY_LABELS[BUSINESS_IDS.find(k=>x.relevantCompanies?.includes(k))]||'经营';
+  const empty=msg=>'<p class="six-empty">'+(digest.incomplete?'部分来源待核验，待补齐后再确认。':msg)+'</p>';
+  const group=(n,title,count,body)=>`<section class="six-section" data-brief-section="${n}">
+    <h3><i>${n}</i>${title}<small>${count}</small></h3>${body}</section>`;
+  const heading=x=>x.urgent?(x.days===0?'活动就在今天':'距活动 '+x.days+' 天'):x.topic;
+  const story=x=>`<div class="six-card" aria-label="${escapeHtml(company(x))}">
+    <div class="six-brand">${escapeHtml(company(x))}${x.urgent?' · '+escapeHtml(heading(x)):''}</div>
+    ${operatingStory(x,x.tracked?'watch':'today',preview)}
+    ${!x.tracked&&x.suggestedAction?'<p class="business-followup">'+businessOwner(x)+escapeHtml(x.suggestedAction)+'</p>':''}</div>`;
+  const grid=(list,msg)=>list.length?'<div class="six-grid">'+list.map(story).join('')+'</div>':empty(msg);
+  const must=m.must.map(x=>`<div class="six-lead">
+    <small>${escapeHtml(company(x))} · ${x.tracked?'临期提醒':'24 小时精选'} · ${escapeHtml(heading(x))} · ${escapeHtml(x.score)} 分</small>
+    <h4>${escapeHtml(x.title)}</h4><p>${escapeHtml(x.suggestedAction||x.impactAnalysis||'')}</p></div>`).join('');
+  const counts=BUSINESS_IDS.map(id=>`<span aria-label="${COMPANY_LABELS[id]}">${COMPANY_LABELS[id]} ${m.all.filter(x=>x.relevantCompanies?.includes(id)).length}</span>`).join('');
+  const otherFresh=m.other.filter(x=>!x.tracked);
+  const extra=m.other.filter(x=>x.tracked);
+  const index=m.watch.map(x=>`<li>${escapeHtml(company(x))} · ${escapeHtml(x.title)} <b>${escapeHtml(x.score)} 分</b></li>`).join('');
+  const follow=m.watch.length?`<details class="market-more"><summary>展开七日索引${extra.length?'及另外 '+extra.length+' 条跟踪':''}</summary>
+    ${extra.length?grid(extra):''}<ol>${index}</ol></details>`:empty('暂无七日跟踪');
+  const tools=`<details class="market-more" aria-label="AI 与效率"><summary>业务工具参考</summary>${digest.efficiency?.length?digest.efficiency.map(x=>operatingStory(x,'efficiency',preview)).join(''):empty('暂无可直接用于三家公司业务的工具更新')}</details>`;
+  const appendix=priceSource?BUSINESS_IDS.map(id=>priceNotes(id,priceSource)).join(''):'';
+  const decisionsHtml=m.approval.map(d=>`<div class="six-card"><h4>${escapeHtml(d.question)}</h4><p>${escapeHtml(d.options.filter(o=>typeof o==='string').join(' / '))}</p><button class="v13-action" data-page="decisions">查看待决策</button></div>`).join('');
+  return `<section class="operating-edition six-edition" aria-label="行业晨报">
+    <header><div><small>${escapeHtml(digest.day)} · 北京时间 · 07:30 截稿 · ${escapeHtml(when)}${preview?' · 本地只读':''}</small>
+    <h2>${escapeHtml(digest.incomplete && !digest.total?'07:30 行业晨报 · 0 条精选':digestHeadline(digest))}</h2>${digest.incomplete&&!digest.total?'<small>出刊时部分来源待核验</small>':''}<div class="six-counts">${counts}</div></div>
+    <p>近 7 日跟踪 ${m.watch.length} 条 · 经营分达到 75 分入选<br>必看与跟踪可能重合，不重复计数</p></header>
+    ${group('01','今日必看',m.must.length+' 条',(must||empty('暂无高优先级事项'))+(otherFresh.length?'<details class="market-more"><summary>全部其他精选 · '+otherFresh.length+'</summary>'+grid(otherFresh)+'</details>':''))}
+    ${group('02','同行动态',m.peer.length+' 条',grid(m.peer,'暂无已核实的同行动态'))}
+    ${group('03','本地商机',m.local.length+' 条',grid(m.local,'暂无日期明确的本地商机'))}
+    ${group('04','经营风险',m.risk.length+' 条',grid(m.risk,'暂未筛出经营风险'))}
+    ${group('05','七日跟踪',m.watch.length+' 条',follow+tools+appendix)}
+    ${group('06','老板决策',m.approval.length+' 项',decisionsHtml||'<p class="six-empty">本期没有关联到需要拍板的方案。</p>')}
   </section>`;
 }
 
-function digestBlock(digest, readOnly = false, priceSource) {
+function digestBlock(digest, readOnly = false, priceSource, decisions) {
   if (!digest) return '';
   if (digest.awaiting) return `<p class="industry-hold">${escapeHtml(digestHeadline(digest))}。下方可查看已读取的情报。</p>`;
   if (digest.historical) return '<p class="industry-hold">最新来源待核验。过往情报可在下方查阅。</p>';
-  if (digest.operating) return operatingEdition(digest, readOnly || digest.local, priceSource);
+  if (digest.operating) return operatingEdition(digest, readOnly || digest.local, priceSource, decisions);
   const items = digest.items || [];
   const note = digest.generatedAt ? '07:30 截稿 · 后台生成于 '+escapeHtml(displayTime(digest.generatedAt))
     : digest.preview ? '07:30 前预览' : '07:30 截稿';
@@ -252,7 +245,7 @@ function statusFor(key, value, last, now) {
   return [Number.isInteger(value.count) ? value.count+' 条' : '',stale?'历史数据':'','最近采集 '+displayTime(last)].filter(Boolean).join(' · ');
 }
 
-function briefing(items, fetchedAt, sources, now, preview, unknown, digest) {
+function briefing(items, fetchedAt, sources, now, preview, unknown, digest, decisions) {
   const last=latestFeishuCapture(items,sources);
   const native=preview && Boolean(sources.intelligence_public);
   const complete=!unknown && (!digest || (!digest.historical && !digest.incomplete));
@@ -260,7 +253,7 @@ function briefing(items, fetchedAt, sources, now, preview, unknown, digest) {
   const sourceHealth = `<div class="intelligence-source-health">${sourceRows.map(([key, label]) => `<span><strong>${escapeHtml(label)}</strong><small>${escapeHtml(statusFor(key,sources[key],last,now))}</small></span>`).join('')}<span><strong>${preview ? '本地快照' : '本次读取'}</strong><small>读取于 ${escapeHtml(displayTime(fetchedAt))}</small></span></div>`;
   if (digest?.operating) {
     return `<section class="intelligence-daily-brief">
-      ${digestBlock(digest,preview,preview?sources.intelligence_public:null)}
+      ${digestBlock(digest,preview,preview?sources.intelligence_public:null,decisions)}
       ${sourceHealth}${providerDetails(sources.intelligence_public?.providerHistory,now)}
     </section>`;
   }
@@ -277,7 +270,7 @@ function briefing(items, fetchedAt, sources, now, preview, unknown, digest) {
     <div><span class="v13-eyebrow">DAILY INTELLIGENCE</span><h2>每日行业情报</h2><p>${escapeHtml(summary)}</p></div>
     <div class="intelligence-coverage">${coverage.map((item) => `<span><strong>${escapeHtml(item.label)} ${item.count}</strong><small>${item.count==='—' ? '待核验' : '条相关'}</small></span>`).join('')}</div>
     ${industryWatch(items,now,sources,preview)}
-    ${digestBlock(digest,preview,preview?sources.intelligence_public:null)}
+    ${digestBlock(digest,preview,preview?sources.intelligence_public:null,decisions)}
     ${sourceHealth}${providerDetails(sources.intelligence_public?.providerHistory,now)}
   </section>`;
 }
@@ -363,7 +356,7 @@ export function render(container, viewModel = {}) {
   const now = viewModel.intelligenceClock || viewModel.runNow || viewModel.intelligenceFetchedAt || Date.now();
   const sourceNames = [...new Set(allItems.map((item) => item.sourceName).filter(Boolean))];
   const filtersOpen = !viewModel.isMobile || viewModel.intelligenceFiltersDisclosureOpen === true;
-  container.innerHTML = `${briefing(allItems, viewModel.intelligenceFetchedAt, sources, now, preview, unknown, viewModel.dailyIndustry)}
+  container.innerHTML = `${briefing(allItems, viewModel.intelligenceFetchedAt, sources, now, preview, unknown, viewModel.dailyIndustry,viewModel.decisionQueues?.ceo)}
     ${viewModel.dailyIndustry?.operating ? '<div class="business-archive"><h3>情报资料库</h3><p>资料库含未入选的 AI 资讯，下方筛选不影响晨报。</p></div>' : ''}
     <details class="mobile-intelligence-filters" data-intelligence-filters ${filtersOpen ? 'open' : ''}><summary>筛选与排序</summary><div class="intelligence-toolbar intelligence-workbench-toolbar">
       <input type="search" data-intelligence-search value="${escapeHtml(filters.search)}" placeholder="${preview ? '搜索公开标题' : '搜索标题、事实、标签或建议'}">

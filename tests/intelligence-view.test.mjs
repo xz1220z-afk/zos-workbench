@@ -161,7 +161,8 @@ test('business briefing keeps tracked items and tools out of the current action 
       relevantCompanies:['lingli'],owner:'教务主管',suggestedAction:'用假数据测试排课。'}],
   });
   const [edition,archive]=html.split('情报资料库');
-  const [news,actions]=edition.split('aria-label="今日经营建议"');
+  const news=edition;
+  const actions=edition.split('data-brief-section="01"')[1].split('data-brief-section="02"')[0];
   assert.match(news,/aria-label="万嘉"[\s\S]*精选 · 24 小时[\s\S]*门店活动新规则/);
   assert.match(news,/平台公布适用门店范围。/);
   assert.match(news,/风险<\/strong>已报名门店可能需要更新材料。/);
@@ -173,7 +174,8 @@ test('business briefing keeps tracked items and tools out of the current action 
   assert.match(news,/时效<\/dt><dd>8\/10/);
   assert.match(news,/评分 87/);
   assert.match(news,/查看原文/);
-  assert.match(actions,/万嘉 · 活动审核[\s\S]*平台运营[\s\S]*核对已报名门店清单/);
+  assert.match(actions,/万嘉 · 24 小时精选 · 活动审核[\s\S]*核对已报名门店清单/);
+  assert.match(news,/平台运营[\s\S]*核对已报名门店清单/);
   assert.doesNotMatch(actions,/教务主管|拍摄主管/);
   assert.match(archive,/来源分优先/);
   assert.match(archive,/来源分 91/);

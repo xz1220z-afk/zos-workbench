@@ -217,3 +217,23 @@ body :is(button, a[href], summary, [role="button"]):focus-visible {
     font-size: max(16px, 1rem);
   }
 }
+
+/* CEO morning edition, shared across phone and desktop. */
+.six-edition .six-section{min-width:0;border-top:1px solid var(--cc-border);padding:18px 0;overflow-wrap:anywhere}
+.six-edition .six-section>h3,.six-counts{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}
+.six-edition .six-section>h3 i{font:italic 1.25rem Georgia,serif;color:var(--cc-accent-gold)}
+.six-edition .six-section>h3 small{margin-left:auto;font-weight:400}
+.six-counts{font-size:.9rem;margin:8px 0;color:var(--cc-text-muted)}
+.six-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.six-card,.six-lead{min-width:0;border-radius:18px;border:1px solid var(--cc-border);background:rgba(139,165,195,.065);padding:clamp(15px,2vw,22px);line-height:1.7}
+.six-lead{background:linear-gradient(110deg,rgba(215,165,76,.14),rgba(90,142,191,.08));border-color:rgba(223,182,108,.36)}
+.six-lead+.six-lead{margin-top:10px}
+.six-edition .six-lead h4{font-size:clamp(1.1rem,2vw,1.4rem);margin:6px 0;line-height:1.5}
+.six-edition .six-lead small,.six-brand{color:var(--cc-accent-gold);font-size:.92rem}
+.six-brand{margin-bottom:8px;font-weight:600}
+.six-edition .business-followup{margin-top:9px;border-top:1px solid var(--cc-border);padding-top:10px}
+.six-section ol{padding-inline-start:24px}
+.six-section li{line-height:1.7;margin:7px 0}
+.six-empty{color:var(--cc-text-muted)}
+.six-section summary,.six-section a{min-height:44px;align-content:center}
+@media(max-width:600px){.six-edition>header{display:block}.six-edition .six-grid{grid-template-columns:minmax(0,1fr)}.six-edition .business-evidence{flex-wrap:wrap}}

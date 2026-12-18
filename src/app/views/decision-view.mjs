@@ -1,7 +1,7 @@
-import { escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.8';
-import { humanText } from '../value-utils.mjs?v=2.12.8';
-import { classifyDecision, partitionDecisions } from '../decision-center.mjs?v=2.12.8';
-import { COMPANY_COCKPIT_CONFIG } from '../company-cockpit.mjs?v=2.12.8';
+import { escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.9';
+import { humanText } from '../value-utils.mjs?v=2.12.9';
+import { classifyDecision, partitionDecisions } from '../decision-center.mjs?v=2.12.9';
+import { COMPANY_COCKPIT_CONFIG } from '../company-cockpit.mjs?v=2.12.9';
 
 export { VIEW_STATES };
 

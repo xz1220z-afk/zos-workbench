@@ -1,8 +1,8 @@
-const CACHE_NAME = 'zos-workbench-v2.12.8';
+const CACHE_NAME = 'zos-workbench-v2.12.9';
 // Generated from the complete shell and this worker. Refresh with
 // node scripts/build-pwa.mjs --write after editing a browser asset.
-const SHELL_SHA256 = '2210e2471375d8e037c5745b0bd44096fd9fa179201b335a2dd26457e06b66d2';
-const BUILD_ID = '310018fd4bb9925c7065ecda3cee52934dc52f470bafd148fc9c18fc163c9271';
+const SHELL_SHA256 = '5575c72b8955db36d401b42f043f4b123050848e607ba69c05f9843e8005a05a';
+const BUILD_ID = 'fe37589a55b45f763feac8a6beeae0a159f5bbe2c7ccf3b304481fdc06f5fbb5';
 const RELEASE_CACHE = CACHE_NAME + '-' + BUILD_ID;
 // Resolve from the service worker scope so the PWA works both at a domain root
 // and from a GitHub Pages project path such as /zos-workbench/.
@@ -10,15 +10,15 @@ const SHELL_PATHS = [
   './',
   'index.html',
   'manifest.json',
-  'assets/app.css?v=2.12.8',
-  'assets/sections.css?v=2.12.8',
-  'assets/midnight.css?v=2.12.8',
-  'assets/phosphor.css?v=2.12.8',
+  'assets/app.css?v=2.12.9',
+  'assets/sections.css?v=2.12.9',
+  'assets/midnight.css?v=2.12.9',
+  'assets/phosphor.css?v=2.12.9',
   'assets/midnight.png',
   'src/midnight.mjs',
-  'assets/studio.css?v=2.12.8',
-  'assets/studio-alerts.css?v=2.12.8',
-  'assets/studio-runs.css?v=2.12.8',
+  'assets/studio.css?v=2.12.9',
+  'assets/studio-alerts.css?v=2.12.9',
+  'assets/studio-runs.css?v=2.12.9',
   'src/app/studio-layout.mjs',
   'src/app/studio-home.mjs',
   'src/app/studio-brief.mjs',
@@ -26,8 +26,8 @@ const SHELL_PATHS = [
   'src/app/live-panel.mjs',
   'src/app/live-monitor.mjs',
   'src/app/remote-status-client.mjs',
-  'assets/live-panel.css?v=2.12.8',
-  'assets/live-summary.css?v=2.12.8',
+  'assets/live-panel.css?v=2.12.9',
+  'assets/live-summary.css?v=2.12.9',
   'src/app/studio-alerts.mjs',
 
   'src/data-model.mjs',
@@ -159,7 +159,7 @@ const SHELL_PATHS = [
   'icons/icon-maskable-512x512.png',
   'icons/apple-touch-icon.png'
 ].map(function(asset) {
-  return asset.endsWith('.mjs') ? `${asset}?v=2.12.8` : asset;
+  return asset.endsWith('.mjs') ? `${asset}?v=2.12.9` : asset;
 });
 const ASSETS_TO_CACHE = SHELL_PATHS.map(path => new URL(path, self.registration.scope).href);
 

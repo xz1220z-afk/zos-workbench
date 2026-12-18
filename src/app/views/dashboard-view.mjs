@@ -1,15 +1,15 @@
-import { digestHeadline } from '../industry-digest.mjs?v=2.12.8';
-import { buildMorningBrief } from '../studio-brief.mjs?v=2.12.8';
-import { composeHome, layoutButton } from '../studio-home.mjs?v=2.12.8';
-import { studioIcon } from '../studio-layout.mjs?v=2.12.8';
-import { evidenceSummary } from '../source-evidence.mjs?v=2.12.8';
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.8';
-import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.12.8';
-import { partitionDecisions } from '../decision-center.mjs?v=2.12.8';
-import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.12.8';
-import { latestWanjiaSnapshot, wanjiaMatchScope } from '../wanjia-ops-center.mjs?v=2.12.8';
-import { todayWorkEvents } from '../calendar-center.mjs?v=2.12.8';
-import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.12.8';
+import { digestHeadline } from '../industry-digest.mjs?v=2.12.9';
+import { buildMorningBrief } from '../studio-brief.mjs?v=2.12.9';
+import { composeHome, layoutButton } from '../studio-home.mjs?v=2.12.9';
+import { studioIcon } from '../studio-layout.mjs?v=2.12.9';
+import { evidenceSummary } from '../source-evidence.mjs?v=2.12.9';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.9';
+import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.12.9';
+import { partitionDecisions } from '../decision-center.mjs?v=2.12.9';
+import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.12.9';
+import { latestWanjiaSnapshot, wanjiaMatchScope } from '../wanjia-ops-center.mjs?v=2.12.9';
+import { todayWorkEvents } from '../calendar-center.mjs?v=2.12.9';
+import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.12.9';
 
 export { VIEW_STATES };
 
@@ -82,7 +82,7 @@ export function highlightModules(viewModel, decisions, agenda, calendarUnverifie
       <div class="studio-morning"><h2>${studioIcon('brief')}优先处理</h2>
         ${rows ? `<small>${escapeHtml(brief.summary)}</small>` : ''}</div>
       ${rows || fallback}
-      ${model.dailyIndustry ? `<button type="button" class="industry-home-link" data-page="intelligence"><span>${escapeHtml(digestHeadline(model.dailyIndustry))}</span><span aria-hidden="true">›</span></button>` : ''}
+      ${model.dailyIndustry ? `<button type="button" class="industry-home-link" data-page="intelligence"><span>${escapeHtml(digestHeadline(model.dailyIndustry))}${model.dailyIndustry.operating && !model.dailyIndustry.awaiting && !model.dailyIndustry.historical ? ' · 必看 '+(model.mustRead?.length||0)+' 条' : ''}</span><span aria-hidden="true">›</span></button>` : ''}
     </section>`,
     agenda: agendaRows(agenda, calendarUnverified, mobile),
     count: brief.items.length,
