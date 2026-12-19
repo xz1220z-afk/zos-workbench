@@ -34,7 +34,7 @@ async function readWanjiaHistory(
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!supabaseUrl || !serviceRoleKey) return historyFailure('pending', '历史数据连接待配置');
   const supabase = createClient(supabaseUrl, serviceRoleKey);
-  const { rows: batches, error: batchError } = await collectHistoryPages((from, to) => supabase
+  const { rows: batches, error: batchError } = await collectHistoryPages((from: number, to: number) => supabase
     .from('zos_wanjia_history_batches')
     .select('id,business_date,row_count,source_kind,validated_at')
     .eq('user_id', userId)
@@ -46,7 +46,7 @@ async function readWanjiaHistory(
   if (!batches.length) return buildHistoryPayload([], []);
 
   const batchIds = batches.map((batch: { id: number }) => batch.id);
-  const { rows, error: rowError } = await collectHistoryPages((from, to) => supabase
+  const { rows, error: rowError } = await collectHistoryPages((from: number, to: number) => supabase
     .from('zos_wanjia_history_rows')
     .select('batch_id,merchant_id,merchant_name,industry,owner,cooperation_type,payment_gmv,redeemed_gmv,refund_gmv,video_payment_gmv,live_payment_gmv,exception')
     .in('batch_id', batchIds)

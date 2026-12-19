@@ -1,6 +1,7 @@
-import { evidenceSummary } from './source-evidence.mjs?v=2.12.10';
-import { buildTodayTop3 } from './priority-engine.mjs?v=2.12.10';
-import { partitionDecisions } from './decision-center.mjs?v=2.12.10';
+import { evidenceSummary } from './source-evidence.mjs?v=2.13.0';
+import { buildTodayTop3 } from './priority-engine.mjs?v=2.13.0';
+import { partitionDecisions } from './decision-center.mjs?v=2.13.0';
+import { beijingDay, isWork } from './executive-facts.mjs?v=2.13.0';
 
 export const CEO_BRIEF_SECTIONS = Object.freeze([
   'yesterday',
@@ -117,7 +118,7 @@ function safeTask(task) {
     status: String(task.status || ''),
     priority: Number.isFinite(task.priority) ? task.priority : null,
     dueDate: task.dueDate || null,
-    completedAt: task.completedAt || null,
+    completedAt: task.completedAt || task.doneAt || null,
     owner: task.owner || null,
     recommendedAction: task.recommendedAction || null,
     updatedAt: task.updatedAt || null,
@@ -132,10 +133,10 @@ function pickNumbers(summary, keys) {
 }
 
 function buildSections(input = {}, date) {
-  const tasks = Array.isArray(input.tasks) ? input.tasks.map(safeTask).filter((task) => task.id && task.title) : [];
+  const tasks = Array.isArray(input.tasks) ? input.tasks.filter(isWork).map(safeTask).filter((task) => task.id && task.title) : [];
   const yesterday = previousDate(date);
   const completedYesterday = tasks
-    .filter((task) => task.status === 'done' && String(task.completedAt || '').slice(0, 10) === yesterday)
+    .filter((task) => ['done','completed'].includes(task.status) && beijingDay(task.completedAt) === yesterday)
     .sort((left, right) => left.id.localeCompare(right.id, 'zh-CN'));
   const ceoDecisions = partitionDecisions(input.decisions).ceo;
   const todayTop3 = buildTodayTop3({

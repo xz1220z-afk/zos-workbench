@@ -1,0 +1,134 @@
+/* Daylight uses the same physical hierarchy and layout as Midnight. */
+html[data-scheme=light] {color-scheme:light;background:#e8edf5}
+html[data-scheme=light] body.zos-command {
+  --cc-background:#edf2f8;
+  --cc-panel:#fbfcfe;
+  --cc-text:#17283f;
+  --cc-text-muted:#506078;
+  --cc-border:rgb(44 69 105 / 17%);
+  --cc-accent-gold:#825512;
+  --cc-success:#10604d;
+  --cc-warning:#895010;
+  --cc-risk:#a12f22;
+  --cc-info:#215586;
+  --cc-danger:#a12f22;
+  --rule:rgb(58 82 116 / 24%);
+  --rim:rgb(255 255 255 / 84%);
+  --frost:rgb(255 255 255 / 64%);
+  --ex-sheet:rgb(249 251 255 / 96%);
+  --ex-pane:linear-gradient(136deg,#ffffffd9,#f8faffb5 56%,#eff6ffb0);
+  --ex-soft:rgb(108 135 171 / 9%);
+  --ex-hair:rgb(49 79 119 / 18%);
+  --ex-lip:inset 0 1px 1px white,0 5px 24px #3958750c;
+  --ex-accent:#82520a;
+  --ex-action:white;
+  --ex-up:#116556;
+  --ex-risk:#a7361d;
+  --ex-dim:#495e79;
+  --shadow:0 4px 16px #2b4d6e0c;
+  --shadow-lg:0 20px 56px #233a5c24;
+  --card-bg-solid:white;
+  --text-secondary:#364968;
+  --border-soft:#33496c22;
+  --sidebar-bg:#f8fbff;
+  --sidebar-text:#273e5d;
+  --sidebar-text-active:#503313;
+  --sidebar-hover:#38608711;
+  --sidebar-active:#d2a35f2b;
+  --primary-light:#96621916;
+  --purple:#635195;
+  --blue:#245685;
+  --day-backdrop:radial-gradient(ellipse 63% 95% at 5% 5%,#c8dbef 0%,transparent 74%),
+    radial-gradient(ellipse 61% 65% at 93% 0%,#fdf6e9 0%,transparent 81%),
+    radial-gradient(ellipse 59% 40% at 39% 105%,#d6e6f8 0%,transparent 90%),
+    linear-gradient(127deg,#dfe8f5,#eff3f8 45%,#e7edf6 100%);
+  background:var(--day-backdrop);color:var(--cc-text);
+}
+html[data-scheme=light] :is(.page,.modal-overlay,#zosLoginRoot,#page-dashboard) {
+  --section-line:var(--ex-hair);
+  --section-fill:#ffffffad;
+  --section-lift:#4567970d;
+  --section-gilt:#935f1214;
+  --section-field:white;
+  --section-surface:#f9fbff;
+  --blue:#185486;
+  --purple:#614991;
+  color-scheme:light;
+}
+html[data-scheme=light] :is(#sidebar,#bottomNav,.desk-command>summary) {
+  color:var(--cc-text);background:var(--frost);box-shadow:inset 0 1px 0 white,0 16px 48px #2e49631a;--sidebar-text:#273d5b;
+}
+html[data-scheme=light] #sidebar :is(.nav-density-toggle,.sidebar-footer button,.sidebar-footer a,#sidebarToggle),
+html[data-scheme=light] #bottomNav .bottom-nav-item,
+html[data-scheme=light] :is(.topbar-username,.topbar,.topbar-clock,.topbar button,.mobile-more-item,.mobile-more-group-title) {
+  color:var(--ex-dim)
+}
+html[data-scheme=light] #sidebar .nav-item.active,
+html[data-scheme=light] #bottomNav .bottom-nav-item.active {
+  background:linear-gradient(165deg,#fffdf6df,#f2e3c7d6);color:#6e430e;border-color:#ab72272b;
+  box-shadow:inset 0 1px 2px white,0 2px 10px #6546170c
+}
+html[data-scheme=light] #sidebar :is(.nav-item,.nav-density-toggle):hover {background:var(--ex-soft)}
+html[data-scheme=light] #sidebar :is(.sidebar-logo-icon,.nav-badge),html[data-scheme=light] #bottomNav .bottom-nav-voice {color:var(--ex-accent)}
+html[data-scheme=light] .zos-command .topbar {background:#ffffff85;border-bottom:1px solid var(--ex-hair)}
+html[data-scheme=light] :is(#mobileMoreMenu,.desk-popover,.desk-head .v14-quick-menu>div,#studioLayoutDialog,.mobile-ai-sheet) {
+  background:var(--ex-sheet);box-shadow:var(--shadow-lg);border-color:var(--ex-hair);color:var(--cc-text)
+}
+html[data-scheme=light] .zos-command :is(button,summary,a,input,textarea,select,[tabindex]):focus-visible {outline-color:#895210}
+html[data-scheme=light] #page-dashboard :is(.desk-head h1,.desk-agenda h2,.studio-morning h2,.desk-agenda time,.desk-agenda li span,.desk-description strong,.studio-link-title,.desk-item summary,.desk-title button,.desk-command>summary,.industry-home-link,.mobile-ceo-summary summary,.desk-quiet,.desk-expanded,.v15-weather strong,.desk-menu-info,.desk-toolbar) {color:var(--cc-text)}
+html[data-scheme=light] #page-dashboard :is(.desk-title button,.desk-expanded,.desk-command>summary,.v15-weather) {background:var(--ex-pane);border-color:var(--ex-hair);box-shadow:var(--ex-lip)}
+html[data-scheme=light] #page-dashboard :is(.desk-agenda small,.desk-number,.desk-glyph,.desk-review button,.studio-morning svg,.desk-item[open] .desk-description strong,.desk-item summary:hover .desk-description strong,.desk-item:first-of-type summary::after) {color:var(--ex-accent)}
+html[data-scheme=light] #page-dashboard :is(.desk-description small,.studio-morning small,.desk-toolbar time,.v15-sync-disclosure strong,.desk-review p,.desk-icon-button,.desk-head .v14-quick-menu>summary,.desk-popover small,.studio-edit,.desk-menu-info p,.desk-link) {color:var(--ex-dim)}
+html[data-scheme=light] .desk-agenda li::before {background:var(--cc-background);border-color:var(--ex-accent)}
+html[data-scheme=light] .desk-agenda ol {border-color:var(--ex-hair)}
+html[data-scheme=light] #page-dashboard .v15-sync-dot {background:var(--ex-accent)}
+html[data-scheme=light] #page-dashboard [data-sync-phase=idle][data-verified=true] .v15-sync-dot {background:var(--ex-up)}
+html[data-scheme=light] [data-exec-company=wanjia] {--company-tint:#3887ae}
+html[data-scheme=light] [data-exec-company=huahuo] {--company-tint:#b47a34}
+html[data-scheme=light] [data-exec-company=lingli] {--company-tint:#2f8764}
+html[data-scheme=light] #page-dashboard .company-overview {border-color:#ffffffdc;box-shadow:inset 0 1px #fff,0 5px 32px #3d62861a}
+html[data-scheme=light] #page-dashboard .studio-status-row {background:#fafdffa8;border-color:#ffffffdb;box-shadow:var(--ex-lip)}
+html[data-scheme=light] #page-dashboard .studio-status[data-tone=neutral] {--tint:var(--ex-dim)}
+html[data-scheme=light] #executiveDialog {box-shadow:var(--shadow-lg)}
+html[data-scheme=light] #executiveDialog::backdrop,html[data-scheme=light] #studioLayoutDialog::backdrop {background:#253c5847}
+html[data-scheme=light] #studioLayoutDialog :is(h2,li,.studio-layout-body li button,header button,footer button) {color:var(--cc-text)}
+html[data-scheme=light] #studioLayoutDialog :is(p,output) {color:var(--ex-dim)}
+html[data-scheme=light] #studioLayoutDialog :is(li,footer) {background:transparent;border-color:var(--ex-hair)}
+html[data-scheme=light] #studioLayoutDialog [data-layout-action=save] {background:var(--ex-accent);color:white}
+html[data-scheme=light] #studioLayoutDialog button[role=switch] {background:#c2cdda}
+html[data-scheme=light] #studioLayoutDialog button[role=switch][aria-checked=true] {background:#217361}
+html[data-scheme=light] #studioLayoutDialog button[role=switch] i {background:white}
+html[data-scheme=light] #zosLoginRoot .zos-login-screen {background:var(--day-backdrop)}
+html[data-scheme=light] #zosLoginRoot .zos-login-card {background:#ffffffd1;border-color:#fff;box-shadow:var(--shadow-lg)}
+html[data-scheme=light] #zosLoginRoot :is(input,button:not(.zos-login-primary)) {background:#fff;border-color:var(--ex-hair);color:var(--cc-text)}
+html[data-scheme=light] :is(.page,.modal,.desk-popover,.mobile-ai-sheet,#zosLoginRoot,.v14-quick-menu) :is(.btn-primary,.v13-action-primary,.v13-action.primary,.zos-login-primary,.calendar-commandbar button.primary,.calendar-kind-switch button.active):not(:disabled),
+html[data-scheme=light] #page-dashboard .desk-detail {
+  background:#835715;color:white;border-color:transparent;box-shadow:inset 0 1px #ffffff29,0 2px 8px #6c490f17
+}
+html[data-scheme=light] :is(.page,.modal,.desk-popover,.mobile-ai-sheet,#zosLoginRoot,.v14-quick-menu) :is(.btn-primary,.v13-action-primary,.v13-action.primary,.zos-login-primary):not(:disabled):hover {
+  background:#674209;color:white
+}
+html[data-scheme=light] .page :is([data-alert-severity="critical"] .studio-alert-type,.live-issue,.run-line[data-run-state="failed"] .run-state) {color:var(--ex-risk)}
+html[data-scheme=light] .zos-command :is(input,textarea)::placeholder {color:#627287;opacity:1}
+html[data-scheme=light] .zos-command :is(input,textarea,select) {color-scheme:light}
+html[data-scheme=light] #mobileMoreMenu .mobile-more-item {color:var(--cc-text)}
+html[data-scheme=light] .zos-command #bottomNav {background:#f9fbffea}
+@media(prefers-reduced-transparency:reduce){
+  html[data-scheme=light] :is(#sidebar,#bottomNav,.desk-command>summary,#page-dashboard .company-overview) {background:var(--cc-panel)}
+}
+html[data-scheme=light] #page-dashboard :is(.v13-panel,.v14-panel,.ai-continuity-panel,.ai-command-panel,.desk-expanded,.desk-insights,.desk-metric,.desk-quiet,.mobile-ceo-summary:not(#mobile-business-exceptions) .v13-panel) {
+  background:var(--ex-pane);color:var(--cc-text);border-color:var(--ex-hair)
+}
+html[data-scheme=light] #page-dashboard :is(.v15-sync-source,.desk-source-issues,.v15-sync-rail small,.desk-expanded p,.desk-links) {color:var(--ex-dim)}
+html[data-scheme=light] #page-dashboard :is(.ai-continuity-row,.v13-row,.v13-action:not(.v13-action-primary)) {color:var(--cc-text);background:var(--ex-soft);border-color:var(--ex-hair)}
+html[data-scheme=light] #studioLayoutDialog footer button[data-layout-action=save] {color:white}
+html[data-scheme=light] .zos-command .company-proof-note {color:var(--ex-dim)}
+html[data-scheme=light] .zos-command :is(.decision-center-summary,.company-cockpit,.school-kpis,.lingli-kpis,.life-weather-card,.decision-overview) strong,
+html[data-scheme=light] :is(#page-life,#page-lingli,#page-decisions) :is(h2,h3,strong) {color:var(--cc-text)}
+html[data-scheme=light] #page-life .life-weather-card span {color:var(--ex-accent)}
+html[data-scheme=light] .page :is(.run-line[data-run-state=active] .run-owner span,.run-meter,
+  .agent-card-meta span[data-agent-status=pilot],.live-row[data-live-state=active] .live-owner span) {color:var(--ex-up)}
+html[data-scheme=light] .page :is(.run-line[data-run-state=failed] .run-owner span,.live-row[data-live-state=failed] .live-owner span) {color:var(--ex-risk)}
+html[data-scheme=light] .page .growth-stage {background:var(--section-fill)}
+html[data-scheme=light] #zosLoginRoot .zos-login-card :is(label,.zos-login-check span) {color:var(--cc-text)}
+html[data-scheme=light] #mobileMoreMenu .mobile-more-menu-header {background:var(--cc-panel);border-color:var(--ex-hair)}

@@ -2,7 +2,7 @@ const ALLOWED_MODES = new Set(['intelligence', 'agent', 'command']);
 const ALLOWED_SCOPES = new Set(['general', 'work', 'life', 'learning']);
 const ALLOWED_INTERACTION_MODES = new Set(['text', 'quick_voice']);
 const ALLOWED_COMMAND_SCOPES = new Set(['auto', 'wanjia', 'huahuo', 'lingli', 'life', 'knowledge', 'intelligence', 'agent']);
-const ALLOWED_COMMAND_INTENTS = new Set(['general_assistant', 'business_query', 'knowledge_lookup', 'calendar_query', 'intelligence_query', 'agent_task']);
+const ALLOWED_COMMAND_INTENTS = new Set(['general_assistant', 'business_summary', 'business_query', 'knowledge_lookup', 'calendar_query', 'intelligence_query', 'agent_task']);
 const ALLOWED_RISK_LEVELS = new Set(['L0', 'L1', 'L2']);
 const PRIVATE_AGENT = /^REL-001$/i;
 
@@ -33,6 +33,8 @@ export function normalizeAssistantRequest(input = {}) {
     if (!ALLOWED_COMMAND_SCOPES.has(command.scope)) throw new Error('assistant_scope_invalid');
     if (!ALLOWED_COMMAND_INTENTS.has(command.intent)) throw new Error('assistant_intent_invalid');
     if (!ALLOWED_RISK_LEVELS.has(command.riskLevel)) throw new Error('assistant_risk_level_invalid');
+    if (command.intent==='business_summary' && (agentId || page.route!=='dashboard' || command.scope!=='auto'
+        || command.riskLevel!=='L0' || interactionMode!=='text')) throw new Error('assistant_summary_invalid');
     return { mode, question, interactionMode, page, agentId, command };
   }
   if (mode === 'intelligence') {
@@ -63,7 +65,14 @@ export function selectKnowledgeContext(question, rows = []) {
     .map((row) => ({ title: String(row.title || ''), sourceRef: String(row.source_ref || row.sourceRef || ''), scope: String(row.scope || ''), excerpt: String(row.excerpt || '').slice(0, 1000), tags: Array.isArray(row.tags) ? row.tags.slice(0, 12) : [] }));
 }
 
+export function isOperatingSummary(request) {
+  return request?.mode==='command' && request?.command?.intent==='business_summary';
+}
+
 export function buildAssistantInstructions(request, knowledge = []) {
+  if (isOperatingSummary(request)) {
+    return '只依据本轮提供的经营汇总，按公司分列可核实事实、待核验项和建议。明确区分业务日期与读取时间。不得补造数据、推测客户流失、执行指令或声称已发送、催款或写入。金额缺失不能按零处理，支付 GMV 不计作收入。在 240 字内用中文回答。';
+  }
   const entity = request.mode === 'intelligence' ? request.intelligence
     : request.mode === 'agent' ? request.agent
       : { page: request.page, agentId: request.agentId, command: request.command, interactionMode: request.interactionMode };

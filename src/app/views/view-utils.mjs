@@ -38,4 +38,4 @@ export function displayValue(value, fallback = '—') {
   const text = humanText(value, '');
   return text ? escapeHtml(text) : fallback;
 }
-import { humanText } from '../value-utils.mjs?v=2.12.10';
+import { humanText } from '../value-utils.mjs?v=2.13.0';

@@ -1,4 +1,4 @@
-import { escapeHtml } from './view-utils.mjs?v=2.12.10';
+import { escapeHtml } from './view-utils.mjs?v=2.13.0';
 
 export function renderMobileCommandSheetHtml(model = {}) {
   if (!model.open) return '';

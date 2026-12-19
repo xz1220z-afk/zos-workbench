@@ -1,11 +1,11 @@
-import { composeHome } from '../studio-home.mjs?v=2.12.10';
-import { buildRunBoard } from '../studio-runs.mjs?v=2.12.10';
-import { deskHeader, highlightModules, renderCompanyOverviewHtml } from './dashboard-view.mjs?v=2.12.10';
-import { buildWorkHomepagePresence, DECISION_SOURCES, homeDataUnverified, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.12.10';
-import { escapeHtml } from './view-utils.mjs?v=2.12.10';
-import { partitionDecisions } from '../decision-center.mjs?v=2.12.10';
-import { todayWorkEvents } from '../calendar-center.mjs?v=2.12.10';
-import { buildMobileDashboard } from '../mobile-dashboard.mjs?v=2.12.10';
+import { composeHome } from '../studio-home.mjs?v=2.13.0';
+import { buildRunBoard } from '../studio-runs.mjs?v=2.13.0';
+import { deskHeader, highlightModules, renderCompanyOverviewHtml } from './dashboard-view.mjs?v=2.13.0';
+import { buildWorkHomepagePresence, DECISION_SOURCES, homeDataUnverified, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.13.0';
+import { escapeHtml } from './view-utils.mjs?v=2.13.0';
+import { partitionDecisions } from '../decision-center.mjs?v=2.13.0';
+import { todayWorkEvents } from '../calendar-center.mjs?v=2.13.0';
+import { buildMobileDashboard } from '../mobile-dashboard.mjs?v=2.13.0';
 
 function count(items) { return Array.isArray(items) ? items.length : 0; }
 

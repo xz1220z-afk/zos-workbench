@@ -1,4 +1,4 @@
-import { validateAgentOsIndex } from './agent-os-index-contract.mjs?v=2.12.10';
+import { validateAgentOsIndex } from './agent-os-index-contract.mjs?v=2.13.0';
 
 const filename = 'Jarvis-Agent-OS.json';
 const folderName = 'Jarvis-Live';

@@ -1,5 +1,5 @@
-import { buildWanjiaHistoryModel } from './wanjia-history.mjs?v=2.12.10';
-import { buildWanjiaOpsNavigation } from './wanjia-ops-navigation.mjs?v=2.12.10';
+import { buildWanjiaHistoryModel } from './wanjia-history.mjs?v=2.13.0';
+import { buildWanjiaOpsNavigation } from './wanjia-ops-navigation.mjs?v=2.13.0';
 
 const STATUS_LABELS = Object.freeze({
   realtime_validated: '实时已校验',
@@ -268,7 +268,12 @@ function buildOpportunities(merchants) {
 export function buildWanjiaOpsModel(source = null, options = {}) {
   const today = options.today || new Date().toISOString().slice(0, 10);
   const filters = options.filters || {};
-  const status = buildWanjiaDataStatus(source, { today });
+  const declared = buildWanjiaDataStatus(source, { today });
+  const legacyOnly=declared.state==='historical_snapshot' && !declared.isLatestCompleteDay;
+  const status = options.unverified && !legacyOnly && declared.state!=='validation_failed' ? {
+    ...declared, state:'pending_sync', label:'待核验', trustworthy:false, scope:null, isLatestCompleteDay:false,
+    message:'本轮万嘉数据待核验。最近读取时间仅供核对，历史数据请按业务日期查看。',
+  } : declared;
   // Historical or unverified rows may be shown only as a dated reference.
   // They must never drive today's health, action or opportunity surfaces.
   const merchants = status.trustworthy

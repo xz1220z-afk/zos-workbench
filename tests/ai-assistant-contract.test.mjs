@@ -47,3 +47,18 @@ test('assistant command contract rejects invalid interaction modes and oversized
     mode: 'command', question: '测试', interactionMode: 'text', page: { route: 'x'.repeat(81) }, command: { scope: 'auto' },
   }), /route_too_long/);
 });
+test('the executive brief is read-only and cannot pull approved excerpts or change scope',async()=>{
+  const {isOperatingSummary,buildAssistantInstructions}=await import('../supabase/functions/_shared/ai-assistant-contract.mjs');
+  const input={mode:'command',interactionMode:'text',question:'仅看本批汇总',page:{route:'dashboard',title:'经营分析'},
+    command:{scope:'auto',intent:'business_summary',riskLevel:'L0'}};
+  const req=normalizeAssistantRequest(input);
+  assert.equal(isOperatingSummary(req),true);
+  const message=buildAssistantInstructions(req,[{title:'内部专用',excerpt:'没有选择的正文'}]);
+  assert.doesNotMatch(message,/内部专用|没有选择的正文/);
+  assert.match(message,/汇总/);
+  for(const patch of [{agentId:'REL-001'},{page:{route:'life'}},{interactionMode:'quick_voice'},{command:{...input.command,riskLevel:'L2'}},
+     {command:{...input.command,scope:'life'}}]){
+    assert.throws(()=>normalizeAssistantRequest({...input,...patch}));
+  }
+  assert.equal(isOperatingSummary(normalizeAssistantRequest({...input,command:{...input.command,intent:'business_query'}})),false);
+});

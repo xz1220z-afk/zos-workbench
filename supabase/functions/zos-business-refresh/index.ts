@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { attachActivityWindow } from '../_shared/wanjia-activity.mjs';
 import { readBusinessSources } from '../_shared/business-data.ts';
 import { FeishuRequestError, safeFeishuCode } from '../_shared/feishu.ts';
 import { IntelligenceConfigurationError, readIntelligenceSource } from '../_shared/intelligence-data.ts';
@@ -43,6 +44,7 @@ Deno.serve(async (req) => {
     try {
       const payload = await readBusinessSources(source);
       const row = buildBusinessCacheRow(ownerId, source, payload, Date.now());
+      if (source === 'wanjia') await attachActivityWindow(row, supabase);
       const { error } = await supabase.from('zos_business_cache').upsert(row, { onConflict: 'user_id,source' });
       if (error) throw new Error('cache_write_failed');
       counts[source] = row.payload.health?.recordCount
@@ -74,9 +76,9 @@ Deno.serve(async (req) => {
   for (const [source, sourceRows] of Object.entries(intelligenceBatches)) {
     if (failures[source]) continue;
     const { count, safeCode } = await persistIntelligenceSource(ownerId, sourceRows, {
-      readStatuses: (ids) => supabase.from('zos_intelligence_items')
+      readStatuses: (ids: string[]) => supabase.from('zos_intelligence_items')
         .select('external_id,status').eq('user_id', ownerId).in('external_id', ids),
-      writeRows: (rows) => supabase.from('zos_intelligence_items').upsert(rows, { onConflict: 'user_id,external_id' }),
+      writeRows: (rows: Record<string, unknown>[]) => supabase.from('zos_intelligence_items').upsert(rows, { onConflict: 'user_id,external_id' }),
     });
     persistedIntelligence += count;
     if (safeCode) failures[source] = safeCode;

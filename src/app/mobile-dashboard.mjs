@@ -1,4 +1,4 @@
-import { todayWorkEvents } from './calendar-center.mjs?v=2.12.10';
+import { todayWorkEvents } from './calendar-center.mjs?v=2.13.0';
 
 function countStatus(runs, values) {
   return runs?.filter((run) => values.includes(run.status)).length ?? null;

@@ -16,5 +16,5 @@ export async function readIntelligenceSource() {
   if (!appToken || !tableId) throw new IntelligenceConfigurationError('intelligence source not configured');
   const token = await getTenantAccessToken();
   const records = await listRecords(token, { appToken, tableId }, INTELLIGENCE_FIELDS);
-  return records.map((record) => mapIntelligenceRecord(record)).filter(Boolean);
+  return records.map((record) => mapIntelligenceRecord(record)).filter((item) => item != null);
 }

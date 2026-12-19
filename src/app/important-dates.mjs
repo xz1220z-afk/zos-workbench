@@ -1,4 +1,4 @@
-import { countdownDistance, normalizeCountdown } from './countdown-center.mjs?v=2.12.10';
+import { countdownDistance, normalizeCountdown } from './countdown-center.mjs?v=2.13.0';
 
 function isWorkDate(item) {
   return item.privacy === 'work' || ['wanjia', 'huahuo', 'lingli'].includes(item.company);

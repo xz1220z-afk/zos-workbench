@@ -1,15 +1,16 @@
-import { dateKey } from './calendar-range.mjs?v=2.12.10';
-import { detectRisks } from '../risk-detector.mjs?v=2.12.10';
+import { priorDaySnapshots } from './executive-trends.mjs?v=2.13.0';
+import { dateKey } from './calendar-range.mjs?v=2.13.0';
+import { detectRisks } from '../risk-detector.mjs?v=2.13.0';
 import {
   isGeneratedProjectRisk, projectDecisionEvidence, reconcileDecisions, RISK_FOLLOW_UP,
-} from './decision-center.mjs?v=2.12.10';
-import { normalizeSourceFacts } from './source-evidence.mjs?v=2.12.10';
+} from './decision-center.mjs?v=2.13.0';
+import { normalizeSourceFacts } from './source-evidence.mjs?v=2.13.0';
 import {
   METRIC_CATALOG, actualMetrics, buildDailySnapshots, calculateGap, validateTarget,
-} from './targets.mjs?v=2.12.10';
-import { classifySourceHealth } from './source-health.mjs?v=2.12.10';
-import { generateCeoBrief, shouldGenerateBrief } from './daily-brief.mjs?v=2.12.10';
-import { humanText } from './value-utils.mjs?v=2.12.10';
+} from './targets.mjs?v=2.13.0';
+import { classifySourceHealth } from './source-health.mjs?v=2.13.0';
+import { generateCeoBrief, shouldGenerateBrief } from './daily-brief.mjs?v=2.13.0';
+import { humanText } from './value-utils.mjs?v=2.13.0';
 
 function required(value, name) {
   if (!value) throw new Error(`${name} is required`);
@@ -110,6 +111,10 @@ export function createOperatingLoop({
         if (health.state === 'synced' && fetchedAt && dateKey(fetchedAt) === today) {
           const metrics = actualMetrics({ [source]: { ...facts, fetchedAt } });
           const snapshots = buildDailySnapshots(metrics, { userId, date: today, contractVersion });
+          if (source==='wanjia') snapshots.push(...priorDaySnapshots(facts,{userId,date:today}));
+          if (source==='huahuo' && facts.summary?.amountBasis==='project_matched') {
+            for(const snap of snapshots) if (snap.metricKey==='huahuo.outstandingAmount') snap.contractVersion='project-matched.v1';
+          }
           stage = 'snapshot_persist_failed';
           if (snapshots.length) await saveSnapshots(snapshots);
         }

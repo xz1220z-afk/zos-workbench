@@ -1,8 +1,8 @@
-const CACHE_NAME = 'zos-workbench-v2.12.10';
+const CACHE_NAME = 'zos-workbench-v2.13.0';
 // Generated from the complete shell and this worker. Refresh with
 // node scripts/build-pwa.mjs --write after editing a browser asset.
-const SHELL_SHA256 = '7c7b2e95af062a99db255299bcbe9f154ddcb9c72bdfee55f2ad7092123f645c';
-const BUILD_ID = '4e469405b286dd2d0d8ab6399f5b210a6e433d3cbc99e454471fc3b792595e33';
+const SHELL_SHA256 = '67e01ba8439707c6fce7d45a2a1021239024b264518b49a543e1cdc5eb636dda';
+const BUILD_ID = '53b56aee5a48965bef3aa0f1f0c966e0ff0172e80978d078a86c545381a37d88';
 const RELEASE_CACHE = CACHE_NAME + '-' + BUILD_ID;
 // Resolve from the service worker scope so the PWA works both at a domain root
 // and from a GitHub Pages project path such as /zos-workbench/.
@@ -10,15 +10,23 @@ const SHELL_PATHS = [
   './',
   'index.html',
   'manifest.json',
-  'assets/app.css?v=2.12.10',
-  'assets/sections.css?v=2.12.10',
-  'assets/midnight.css?v=2.12.10',
-  'assets/phosphor.css?v=2.12.10',
+  'assets/app.css?v=2.13.0',
+  'assets/sections.css?v=2.13.0',
+  'assets/midnight.css?v=2.13.0',
+  'assets/phosphor.css?v=2.13.0',
   'assets/midnight.png',
   'src/midnight.mjs',
-  'assets/studio.css?v=2.12.10',
-  'assets/studio-alerts.css?v=2.12.10',
-  'assets/studio-runs.css?v=2.12.10',
+  'assets/studio.css?v=2.13.0',
+  'assets/studio-alerts.css?v=2.13.0',
+  'assets/studio-runs.css?v=2.13.0',
+  'assets/executive.css?v=2.13.0',
+  'assets/daylight.css?v=2.13.0',
+  'src/app/appearance.mjs',
+  'src/app/executive-facts.mjs',
+  'src/app/executive-report.mjs',
+  'src/app/executive-trends.mjs',
+  'src/app/executive-view.mjs',
+  'src/app/executive-panel.mjs',
   'src/app/studio-layout.mjs',
   'src/app/studio-home.mjs',
   'src/app/studio-brief.mjs',
@@ -26,8 +34,8 @@ const SHELL_PATHS = [
   'src/app/live-panel.mjs',
   'src/app/live-monitor.mjs',
   'src/app/remote-status-client.mjs',
-  'assets/live-panel.css?v=2.12.10',
-  'assets/live-summary.css?v=2.12.10',
+  'assets/live-panel.css?v=2.13.0',
+  'assets/live-summary.css?v=2.13.0',
   'src/app/studio-alerts.mjs',
 
   'src/data-model.mjs',
@@ -159,7 +167,7 @@ const SHELL_PATHS = [
   'icons/icon-maskable-512x512.png',
   'icons/apple-touch-icon.png'
 ].map(function(asset) {
-  return asset.endsWith('.mjs') ? `${asset}?v=2.12.10` : asset;
+  return asset.endsWith('.mjs') ? `${asset}?v=2.13.0` : asset;
 });
 const ASSETS_TO_CACHE = SHELL_PATHS.map(path => new URL(path, self.registration.scope).href);
 

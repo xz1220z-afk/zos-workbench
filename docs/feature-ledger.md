@@ -231,3 +231,12 @@
 ## v2.12.10
 
 行业晨报识别显式 CEO 范围，保留关联、隐私和选项校验。测试见 six-sections.test.mjs，回滚至 d5139db。
+## v2.13.0 · 今日经营
+
+- **需求与入口**　首页首屏集中查看三家经营口径与异常。每日简报整合昨日完成、今日重点、异常与决策。经营分析、历史趋势、Agent 管理均可从首页打开，支持回查本机或已授权的明细与来源。
+- **展示**　`src/app/executive-{facts,report,trends,view,panel}.mjs`、`studio-home.mjs`、`studio-alerts.mjs`、`live-panel.mjs`、`search-center.mjs` 和各公司视图共用日期与可信度判断。`appearance.mjs`、`studio-layout.mjs`、`assets/daylight.css` 与 `assets/executive.css` 控制跟随系统的主题、模块偏好、窄屏布局和焦点。外观与布局只保存在当前浏览器。
+- **数据边界**　`operating-loop.mjs` 沿用本人已登录的经营快照通道。按读取日存储、按业务日展示万嘉单日匹配汇总。缺失值留空，按周月取末次有效值，禁止跨批凑数。花火待收只取已匹配口径，缺交付日不猜期限。玲丽缺当期入账凭证时不报零。
+- **预警与权限**　`_shared/huahuo-delivery.mjs` 只认明确关联、待交付且日期有效的订单。`_shared/wanjia-activity.mjs` 只保留同一商户最多四个连续业务日的支付标志。首日有支付、之后连续三天为零时提示回访，缺日或口径不符时不判定。ERP 标记与动销中断分开。`business-data-client.mjs` 保留接口返回的观察窗口。Agent 只读展示，不启动或恢复任务。
+- **经营分析**　`ai-assistant-client.mjs` 和 `zos-ai-assistant` 为 `business_summary` 限定本人、首页、文本和 L0 意图。只发送结构化汇总，不检索知识库。取消后抑制旧响应，不写入业务记录。
+- **验收**　见 `tests/executive-facts.test.mjs`、`tests/wanjia-activity.test.mjs`、`tests/huahuo-delivery.test.mjs` 及身份、搜索、布局、缓存回归。详情见 [2.13.0 验收记录](zos-ceo-os-v2.13.0-production-acceptance.md)。
+- **发布与回滚**　三个云函数已从各自线上版本合入并回读，保留线上已有的晨报、鉴权和缓存逻辑。前端回滚基线 `9e6a699`，用新缓存版本发布回滚提交。云端按发布前各函数的独立快照恢复，保留用户数据、历史快照与既有任务。

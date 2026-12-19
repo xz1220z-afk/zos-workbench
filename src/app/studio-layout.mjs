@@ -1,7 +1,7 @@
 // Preferences contain module identifiers only. Never add this device preference to the sync queue.
 export const HOME_MODULES = Object.freeze({
-  brief: '优先处理', agenda: '今日日程', companies: '公司经营',
-  alerts: '异常中心', runs: 'Agent 状态',
+  companies: '公司经营', alerts: '异常中心', runs: 'Agent 状态',
+  brief: '优先处理', agenda: '今日日程',
   insights: '数据与提醒',
 });
 const names = Object.keys(HOME_MODULES);
@@ -30,6 +30,17 @@ export function changeLayout(raw, action, id) {
 }
 
 const paths = {
+  find:'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0M15.3 15.3 21 21',
+  report:'M5 3H15L19 7V20Q19 21 18 21H5Q4 21 4 20V4Q4 3 5 3M14 3V8H19M8 12H15M8 16H13',
+  analysis:'M11 4C11.7 10.3 12.7 11.3 19 12C12.7 12.7 11.7 13.7 11 20C10.3 13.7 9.3 12.7 3 12C9.3 11.3 10.3 10.3 11 4ZM19 2V7M16.5 4.5H21.5',
+  history:'M3 4V20H21M6 15L11 9L15 12L21 5M16 5H21V10',
+  people:'M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20a7 6 0 0 1 14 0M16 5a3 3 0 0 1 0 6M18 14q4 1 4 6',
+  back:'M16 5l-7 7 7 7',
+  arrow:'M9 5l7 7-7 7',
+  sun:'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+  moon:'M9 3a9 9 0 1 0 12 12A10 10 0 0 1 9 3Z',
+  auto:'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M8 21h8m-4-4v4',
+
   edit: 'M3 6h7m4 0h7M3 18h3m4 0h11M3 12h12m4 0h2 M14 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M19 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   up: 'M6 14l6-6 6 6', down: 'M6 10l6 6 6-6', close:'M6 6l12 12M18 6 6 18',
   brief:'M3 18h18M6 21h12M6 15a6 6 0 0 1 12 0M12 3v3M3.5 6.5l2 2m13 0 2-2M1.5 13H3m18 0h1.5',
@@ -88,7 +99,10 @@ export function createLayoutEditor({document, storage, owner, render}) {
     opener = button;
     dialog.innerHTML = `<div class="studio-layout-body">
       <header><h2 id="studioLayoutTitle">自定义首页</h2><button type="button" data-layout-action="cancel" aria-label="关闭首页设置">${studioIcon('close')}</button></header>
-      <p>用箭头调整顺序，开关控制显示。偏好保存在当前浏览器。</p>
+      <div class="exec-segment" role="group" aria-label="外观">
+        ${[['auto','跟随系统'],['light','浅色'],['dark','深色']].map(([mode,title])=>
+          `<button type="button" data-appearance="${mode}" aria-pressed="${(document.documentElement?.dataset?.appearanceMode || 'auto')===mode}">${studioIcon({auto:'auto',light:'sun',dark:'moon'}[mode])}${title}</button>`).join('')}
+      </div><p>外观即时生效。用箭头调整顺序，开关控制显示。</p>
       <ol aria-label="首页模块顺序"></ol>
       <output aria-live="polite"></output>
       <footer><button type="button" data-layout-action="reset">恢复默认</button>

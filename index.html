@@ -12,22 +12,24 @@
 <meta name="application-name" content="ZOS"/>
 <script data-local-file-redirect>
 if (window.location.protocol === 'file:') {
-  window.location.replace('https://xz1220z-afk.github.io/zos-workbench/?v=2.12.10' + window.location.hash);
+  window.location.replace('https://xz1220z-afk.github.io/zos-workbench/?v=2.13.0' + window.location.hash);
 }
 </script>
 <link rel="manifest" href="manifest.json"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192x192.png"/>
 <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512x512.png"/>
-<link rel="stylesheet" href="assets/app.css?v=2.12.10"/>
-<link rel="stylesheet" href="assets/phosphor.css?v=2.12.10"/>
-<link rel="stylesheet" href="assets/sections.css?v=2.12.10"/>
-<link rel="stylesheet" href="assets/midnight.css?v=2.12.10"/>
-<link rel="stylesheet" href="assets/studio.css?v=2.12.10"/>
-<link rel="stylesheet" href="assets/studio-alerts.css?v=2.12.10"/>
-<link rel="stylesheet" href="assets/studio-runs.css?v=2.12.10"/>
-<link rel="stylesheet" href="assets/live-panel.css?v=2.12.10"/>
-<link rel="stylesheet" href="assets/live-summary.css?v=2.12.10"/>
+<link rel="stylesheet" href="assets/app.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/phosphor.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/sections.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/midnight.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/studio.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/studio-alerts.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/studio-runs.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/live-panel.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/live-summary.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/executive.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/daylight.css?v=2.13.0"/>
 
 </head>
 <body class="zos-command">
@@ -213,7 +215,7 @@ if (window.location.protocol === 'file:') {
 
     <!-- ===== 全局搜索 ===== -->
     <section class="page" id="page-search" data-source="mixed">
-      <div class="page-header"><div class="page-header-left"><h2>全局搜索</h2><p>同时检索飞书事实、Obsidian 元数据、情报与本人行动。</p></div></div>
+      <div class="page-header"><div class="page-header-left"><h2>全局搜索</h2><p>查找项目、客户、任务、历史情报和知识。</p></div></div>
       <div id="searchCenterRoot" class="v14-root" aria-live="polite"></div>
     </section>
 
@@ -683,7 +685,7 @@ if (window.location.protocol === 'file:') {
         <div class="setting-row">
           <div>
             <div class="setting-label">工作台版本</div>
-                <div class="setting-desc">v2.12.10 · 2026-12-18</div>
+                <div class="setting-desc">v2.13.0 · 2026-12-18</div>
           </div>
         </div>
         <div class="setting-row">
@@ -814,48 +816,24 @@ if (window.location.protocol === 'file:') {
         </div>
       </div>
       <div class="settings-section">
-        <h3>模块状态</h3>
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">收集箱 &amp; 任务 &amp; 项目</div>
-            <div class="setting-desc">本地工作区已激活</div>
-          </div>
-          <span style="font-size:14px;color:var(--green);">✓</span>
-        </div>
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">万嘉网络</div>
-            <div class="setting-desc">待接入数据源</div>
-          </div>
-          <span style="font-size:12px;color:var(--text-muted);">⏳</span>
-        </div>
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">花火影像</div>
-            <div class="setting-desc">待接入数据源</div>
-          </div>
-          <span style="font-size:12px;color:var(--text-muted);">⏳</span>
-        </div>
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">企业项目</div>
-            <div class="setting-desc">本地项目管理已激活</div>
-          </div>
-          <span style="font-size:14px;color:var(--green);">✓</span>
-        </div>
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">ZOS 企业大脑</div>
-            <div class="setting-desc">AI 指令队列 · 跨端同步待配置</div>
-          </div>
-          <span style="font-size:14px;color:var(--green);">✓</span>
-        </div>
+        <h3>显示与数据</h3>
+        <div class="setting-row settings-appearance"><div><div class="setting-label">界面外观</div>
+          <div class="setting-desc">保存在当前浏览器，切换后立即生效。</div></div>
+          <div class="exec-segment" role="group" aria-label="外观">
+            <button type="button" data-appearance="auto">跟随系统</button>
+            <button type="button" data-appearance="light">浅色</button>
+            <button type="button" data-appearance="dark">深色</button>
+          </div></div>
+        <div class="setting-row"><div><div class="setting-label">数据源与自动同步</div>
+          <div class="setting-desc">查看本次读取结果、业务日期和异常原因。</div></div>
+          <button type="button" class="v13-action" data-page="health">查看数据健康</button></div>
       </div>
     </section>
 
   </main>
 </div>
 
+<dialog id="executiveDialog" aria-labelledby="execTitle"></dialog>
 <dialog id="studioLayoutDialog" aria-labelledby="studioLayoutTitle"></dialog>
 
 <!-- ===== Bottom Mobile Nav ===== -->
@@ -897,7 +875,7 @@ if (window.location.protocol === 'file:') {
 
 <script>
 try {
-  if (localStorage.getItem('zos_last_protected_app_version') !== '2.12.10') {
+  if (localStorage.getItem('zos_last_protected_app_version') !== '2.13.0') {
     window.__ZOS_PRE_UPGRADE_RAW__ = {};
     [
       'zos_ceo_os_state_v1_7', 'zos_ceo_os_state_v1_4', 'zos_ceo_os_state_v1_3',
@@ -907,9 +885,9 @@ try {
   }
 } catch (_) { window.__ZOS_PRE_UPGRADE_RAW__ = null; }
 </script>
-<script type="module" src="src/midnight.mjs?v=2.12.10"></script>
-<script type="module" src="src/legacy-app.mjs?v=2.12.10"></script>
-<script type="module" src="src/app.mjs?v=2.12.10"></script>
+<script type="module" src="src/midnight.mjs?v=2.13.0"></script>
+<script type="module" src="src/legacy-app.mjs?v=2.13.0"></script>
+<script type="module" src="src/app.mjs?v=2.13.0"></script>
 
 
 </body></html>

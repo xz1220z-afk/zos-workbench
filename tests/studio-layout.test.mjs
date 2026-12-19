@@ -25,7 +25,7 @@ function paint(renderer, overrides={}) {
 }
 
 test('layout validation rejects unrecognised module keys, duplicates and all hidden', () => {
-  assert.deepEqual(normalizeLayout({order:['__proto__', 'constructor', {}, 'brief', 'brief', null], hidden:Object.keys(HOME_MODULES)}),normalizeLayout());
+  assert.deepEqual(normalizeLayout({order:['__proto__', 'constructor', {}, 'companies', 'companies', null], hidden:Object.keys(HOME_MODULES)}),normalizeLayout());
   assert.deepEqual(normalizeLayout({order:'bad', hidden:{}}),normalizeLayout());
   const layout=normalizeLayout({order:['agenda'],hidden:['agenda','agenda','unknown']});
   assert.equal(layout.order[0],'agenda');
@@ -38,7 +38,7 @@ test('layout cannot hide the final module and has reversible, bounded ordering',
   for(const id of start.order)next=changeLayout(next,'toggle',id);
   assert.equal(next.hidden.length,5);
   assert.deepEqual(changeLayout(next,'reset'),start);
-  assert.deepEqual(changeLayout(start,'up','brief'),start);
+  assert.deepEqual(changeLayout(start,'up','companies'),start);
   assert.deepEqual(changeLayout(start,'down','insights'),start);
   assert.deepEqual(changeLayout(changeLayout(start,'up','agenda'),'down','agenda'),start);
   assert.equal(start.hidden.length,0);
@@ -60,13 +60,13 @@ test('cancel discards draft, save persists only schema keys per owner, reset res
   const values=new Map();
   const storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
   const {click,editor,renders}=edit(storage);
-  click('open');click('up','agenda');click('toggle','companies');click('cancel');
+  click('open');click('up','alerts');click('toggle','companies');click('cancel');
   assert.deepEqual(editor.value,normalizeLayout());
   assert.equal(values.size,0);
-  click('open');click('up','agenda');click('toggle','companies');click('save');
+  click('open');click('up','alerts');click('toggle','companies');click('save');
   assert.equal(renders(),1);
   const next=edit(storage);
-  assert.equal(next.editor.value.order[0],'agenda');
+  assert.equal(next.editor.value.order[0],'alerts');
   assert.deepEqual(next.editor.value.hidden,['companies']);
   assert.deepEqual(Object.keys(JSON.parse([...values.values()][0])),['order','hidden']);
   assert.deepEqual(edit(storage,'another').editor.value,normalizeLayout());
@@ -112,12 +112,12 @@ test('task and run links land on filtered, keyboard-focusable destination elemen
 test('all studio assets and the shared editor are registered for local and offline views',async()=>{
   const [html,sw]=await Promise.all(['index.html','sw.js'].map(p=>readFile(new URL('../'+p,import.meta.url),'utf8')));
   for(const key of ['home','layout','runs','alerts','brief'])assert.ok(sw.includes('src/app/studio-'+key+'.mjs'));
-  for(const key of ['studio','studio-runs','studio-alerts'])for(const source of [sw,html])assert.ok(source.includes('assets/'+key+'.css?v=2.12.10'));
+  for(const key of ['studio','studio-runs','studio-alerts'])for(const source of [sw,html])assert.ok(source.includes('assets/'+key+'.css?v=2.13.0'));
   assert.equal(html.match(/id="studioLayoutDialog"/g)?.length,1);
 });
 
 test('company summary precedes technical status only in the default layout', () => {
-  const order = ['brief','agenda','companies','alerts','runs','insights'];
+  const order = ['companies','alerts','runs','brief','agenda','insights'];
   assert.deepEqual(normalizeLayout().order,order);
   const custom = {order:[...order].reverse(),hidden:['brief']};
   assert.deepEqual(normalizeLayout(custom),custom);

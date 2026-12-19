@@ -28,3 +28,12 @@ test('AI assistant client exposes safe server configuration states', async () =>
   });
   await assert.rejects(() => client.ask({ mode: 'agent', question: '分析今日任务', agent: { agentId: 'JARVIS-001' } }), /ai_not_configured/);
 });
+test('a dismissed analysis does not send a request when session renewal completes later',async()=>{
+  const controller=new AbortController();
+  let sent=0;
+  const client=createAiAssistantClient({url:'https://unit.invalid',anonKey:'example',
+    getAccessToken:async()=>{controller.abort();return 'renewed';},
+    fetchImpl:async()=>{sent++;return Response.json({state:'answered',answer:'late'});}});
+  await assert.rejects(client.ask({question:'summary'},{signal:controller.signal}));
+  assert.equal(sent,0);
+});

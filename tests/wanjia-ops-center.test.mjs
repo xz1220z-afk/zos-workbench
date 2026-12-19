@@ -142,3 +142,25 @@ test('growth opportunities are evidence backed and never auto executed', () => {
   assert.equal(opportunity.autoExecute, false);
   assert.equal(opportunity.converted, false);
 });
+test('a failed or offline refresh suppresses realtime KPIs and daily record links without altering saved history',()=>{
+  const today=validatedSource.dataStatus.dataDate;
+  const source=structuredClone(validatedSource);
+  const expected=structuredClone(source);
+  const online=buildWanjiaOpsModel(source,{today});
+  assert.equal(online.status.trustworthy,true);
+  const view=buildWanjiaOpsModel(source,{today,unverified:true});
+  assert.equal(view.status.trustworthy,false);
+  assert.match(view.status.message,/待核验/);
+  assert.equal(view.kpis.every(i=>i.value===null && !i.available),true);
+  assert.equal(view.merchants.length,0);
+  assert.equal(view.latestCompleteDay,null);
+  assert.deepEqual(source,expected);
+});
+test('an explicitly dated legacy reference stays historical while offline and never fills the current queue',()=>{
+  const m=buildWanjiaOpsModel(legacySource,{today:'2026-08-08',unverified:true});
+  assert.equal(m.status.state,'historical_snapshot');
+  assert.equal(m.status.trustworthy,false);
+  assert.equal(m.historicalReference.dataDate,'2026-07-31');
+  assert.equal(m.merchants.length,0);
+  assert.ok(m.kpis.every(i=>i.value===null));
+});

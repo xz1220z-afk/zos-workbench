@@ -1,4 +1,4 @@
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.10';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.13.0';
 
 function formatMoney(value) {
   const number = Number(value);

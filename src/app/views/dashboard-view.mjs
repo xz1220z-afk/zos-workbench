@@ -1,15 +1,15 @@
-import { digestHeadline } from '../industry-digest.mjs?v=2.12.10';
-import { buildMorningBrief } from '../studio-brief.mjs?v=2.12.10';
-import { composeHome, layoutButton } from '../studio-home.mjs?v=2.12.10';
-import { studioIcon } from '../studio-layout.mjs?v=2.12.10';
-import { evidenceSummary } from '../source-evidence.mjs?v=2.12.10';
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.10';
-import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.12.10';
-import { partitionDecisions } from '../decision-center.mjs?v=2.12.10';
-import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.12.10';
-import { latestWanjiaSnapshot, wanjiaMatchScope } from '../wanjia-ops-center.mjs?v=2.12.10';
-import { todayWorkEvents } from '../calendar-center.mjs?v=2.12.10';
-import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.12.10';
+import { digestHeadline } from '../industry-digest.mjs?v=2.13.0';
+import { buildMorningBrief } from '../studio-brief.mjs?v=2.13.0';
+import { composeHome, layoutButton } from '../studio-home.mjs?v=2.13.0';
+import { studioIcon } from '../studio-layout.mjs?v=2.13.0';
+import { operatingFigures, companyMeasure } from '../executive-facts.mjs?v=2.13.0';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.13.0';
+import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.13.0';
+import { partitionDecisions } from '../decision-center.mjs?v=2.13.0';
+import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.13.0';
+import { executiveActions } from '../executive-view.mjs?v=2.13.0';
+import { todayWorkEvents } from '../calendar-center.mjs?v=2.13.0';
+import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.13.0';
 
 export { VIEW_STATES };
 
@@ -151,6 +151,9 @@ function syncRail(autoRefresh = {}) {
         : phase === 'stale' ? (clockIssue ? '刷新时间待核验' : '数据已过期，请刷新')
           : phase === 'partial' || failed.size ? '部分来源未更新'
             : verified ? '自动更新已开启' : '等待首次完整刷新';
+  const compact=phase==='refreshing'?'更新中':phase==='offline'?'离线缓存'
+    :phase==='authentication_required'?'待登录':phase==='stale'?(clockIssue?'待核验':'已过期')
+      :phase==='partial' || failed.size?'待核验':verified?'自动更新':'待刷新';
   const priority = { failed: 0, pending: 1, synced: 2 };
   const sourceItems = sources.sort((a,b) => priority[a.state] - priority[b.state]).map(({source,state,detail}) =>
     `<span class="v15-sync-source is-${state}"><b>${SOURCE_LABELS[source]}</b> ${escapeHtml(detail)}</span>`
@@ -159,7 +162,7 @@ function syncRail(autoRefresh = {}) {
     ? problems.map(item => SOURCE_LABELS[item.source]).join('、') : '';
   const lastRead = clockIssue ? '请检查设备时间' : time === '待核验' ? '暂无完整刷新记录' : '最近完整刷新 ' + time;
   return `<section class="v15-sync-rail" data-sync-phase="${escapeHtml(phase)}" data-verified="${verified}">
-    <details class="v15-sync-disclosure"><summary title="查看来源"><span class="v15-sync-dot"></span><strong role="status" aria-atomic="true">${statusText}</strong>${summary ? `<em class="desk-source-issues">${summary}</em>` : ''}<i aria-hidden="true" class="desk-caret"></i></summary>
+    <details class="v15-sync-disclosure"><summary title="查看来源"><span class="v15-sync-dot"></span><strong role="status" aria-atomic="true">${statusText}</strong><span class="desk-sync-short" aria-hidden="true">${compact}</span>${summary ? `<em class="desk-source-issues">${summary}</em>` : ''}<i aria-hidden="true" class="desk-caret"></i></summary>
       <div class="desk-popover"><b>数据自动更新</b><small>${escapeHtml(lastRead)} · 前台每 15 分钟检查</small>
       <div class="v15-sync-sources">${sourceItems}</div>
       <div class="desk-popover-actions"><button class="v13-action" data-page="health">查看来源</button>
@@ -168,46 +171,19 @@ function syncRail(autoRefresh = {}) {
   </section>`;
 }
 
-function companyCard({ page, name, value, label, source, unverified, dateLabel = '数据截至' }) {
-  const amount = unverified ? '待核验' : formatCurrency(value, '待核验');
-  const businessDate = formatBusinessDate(source?.dataStatus?.dataDate ?? source?.dataDate);
-  const readTime = formatBeijingReadTime(source?.fetchedAt);
-  const hasValue = amount !== '待核验';
-  const unavailable = unverified ? '本轮未核实' : source?.summary?.unverifiedReceiptCount > 0
-    ? '收款凭证待核实' : source?.dataStatus?.currentMonthIncomeRows === 0 ? '本月暂无入账凭证' : '缺少核算依据';
-  const period = businessDate === '待核验' && readTime !== '待核验' && !hasValue ? unavailable : dateLabel + ' ' + businessDate;
-  return `<button data-page="${page}" data-value-state="${hasValue ? 'available' : 'unverified'}"><span>${name}</span><strong>${amount}</strong><small>${label}</small><small>${period}</small><small>最近读取 ${readTime}</small><span class="desk-company-action">${amount === '待核验' ? '查看来源' : '查看明细'}<i class="desk-glyph desk-chevron" aria-hidden="true"></i></span></button>`;
-}
-
 export function renderCompanyOverviewHtml(viewModel = {}) {
-  const companies = viewModel.companyOperating || {};
-  const sourceUnverified = (source) => {
-    const payload = viewModel.sources?.[source];
-    return homeSourcesUnverified(viewModel, source) || ['failed', 'error'].includes(payload?.state)
-      || payload?.health?.state === 'failed' || Boolean(payload?.safeCode);
-  };
-  const { huahuo, lingli, wanjia } = viewModel.sources || {};
-  const hh = evidenceSummary('huahuo', huahuo);
-  const ll = evidenceSummary('lingli', lingli);
-  const outstanding = hh && Object.hasOwn(hh, 'outstandingAmount') ? hh.outstandingAmount : companies.huahuo?.finance?.outstanding?.value;
-  const cashIn = ll && Object.hasOwn(ll, 'received') ? ll.received : companies.lingli?.finance?.cashIn?.value;
-  const latest = latestWanjiaSnapshot(wanjia);
-  const currentWanjia = !wanjia?.dataStatus || (
-    wanjia.dataStatus.state === 'realtime_validated'
-    && (wanjia.dataStatus.validation === 'passed' || wanjia.dataStatus.validation == null)
-    && (!viewModel.today || wanjia.dataStatus.dataDate === viewModel.today)
-    && !wanjia.latestSnapshot && wanjia.dataStatus.latestRecordCount == null
-  );
-  const paymentGmv = latest ? latest.paymentGmv : currentWanjia
-    ? companies.wanjia?.businessVolume?.value ?? wanjia?.summary?.paymentGmv : null;
-  const matched = latest && !sourceUnverified('wanjia') && wanjia.latestSnapshot.records.every(row => row.syncBatchId);
-  const scope = matched ? wanjiaMatchScope(wanjia, latest) : null;
-  const paymentLabel = scope
-    ? `匹配商户支付 GMV<br>${scope.matched}${scope.total == null ? '' : ' / ' + scope.total} 家 · 非收入`
-    : latest ? '最近批次支付 GMV · 非收入' : '支付 GMV · 非收入';
-  return `${companyCard({ page: 'local-life', name: '万嘉网络', value: paymentGmv, label: paymentLabel, source: wanjia, unverified: sourceUnverified('wanjia') })}
-        ${companyCard({ page: 'spark-media', name: '花火影像', value: outstanding, label: '待回款', source: viewModel.sources?.huahuo, unverified: sourceUnverified('huahuo') })}
-        ${companyCard({ page: 'lingli', name: '玲丽教育', value: cashIn, dateLabel: lingli?.dataStatus?.dataDate ? '最近入账' : '数据截至', label: '本月实收', source: viewModel.sources?.lingli, unverified: sourceUnverified('lingli') })}`;
+  return operatingFigures(viewModel).map(f=>{
+    const hasValue=f.value!==null;
+    const amount=hasValue?formatCurrency(f.value):'待核验';
+    const status=hasValue || f.date || formatBeijingReadTime(f.readAt)==='待核验'?f.dateLabel+' '+formatBusinessDate(f.date):f.reason;
+    const count=!hasValue && f.key!=='wanjia'?companyMeasure(viewModel,f.key,f.key==='huahuo'?'projects':'students')?.value:null;
+    const hint=count==null?'':f.key==='huahuo'?` · 在办 ${count} 项`:` · 在读 ${count} 人`;
+    const label=f.key!=='wanjia'?f.label+hint:f.scope
+      ? `${f.caption}<br>${f.scope.matched}${f.scope.total==null?'':' / '+f.scope.total} 家 · 非收入`
+      : f.caption+' · 非收入';
+    const metric=f.key==='wanjia'?`<span class="exec-full-label">${label}</span><span class="exec-short-label">支付 GMV · 非收入</span>`:label;
+    return `<button type="button" data-page="${f.page}" data-exec-company="${f.key}" aria-haspopup="dialog" data-value-state="${hasValue?'available':'unverified'}"><span>${f.name}</span><strong>${amount}</strong><small>${metric}</small><small>${status}</small><small>最近读取 ${formatBeijingReadTime(f.readAt)}</small><span class="desk-company-action">${hasValue?'查看明细':'查看来源'}<i class="desk-glyph desk-chevron" aria-hidden="true"></i></span></button>`;
+  }).join('');
 }
 
 function weatherSummary(weather = {}) {
@@ -223,7 +199,8 @@ export function deskHeader(viewModel, presence) {
   const queueCount = pending ? '待核验' : queue.ceo.length;
   return `<section class="v14-hero desk-head" data-home-presence="work" data-presence-tone="${escapeHtml(presence.tone)}">
     <div class="desk-toolbar">
-      <time>${escapeHtml(dayLabel(viewModel.today))}</time>${syncRail(autoRefresh)}${layoutButton()}
+      <time>${escapeHtml(dayLabel(viewModel.today))}</time>${syncRail(autoRefresh)}
+      <button type="button" data-exec-search class="exec-find" aria-label="全局搜索" title="全局搜索 (⌘ K / Ctrl K)">${studioIcon('find')}<span>搜索</span><kbd>⌘ K</kbd></button>${layoutButton()}
       <button type="button" class="desk-plus desk-icon-button" data-quick-capture aria-label="快速收集" title="快速收集"></button>
       <details class="v14-quick-menu"><summary aria-label="更多操作" title="更多操作">更多操作</summary><div>
         <button class="v13-action" data-agent-draft="ceo">生成 CEO 建议</button>
@@ -240,6 +217,7 @@ export function deskHeader(viewModel, presence) {
     <div class="desk-title"><h1>今日重点</h1>
       <button type="button" data-page="decisions" data-home-queue="ceo">待我决策 <b>${queueCount}</b><i aria-hidden="true" class="desk-chevron desk-glyph"></i></button>
     </div>
+    ${executiveActions()}
   </section>`;
 }
 

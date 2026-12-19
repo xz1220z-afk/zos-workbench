@@ -59,3 +59,50 @@ test('clicking a search result opens the specific task in the task editor', asyn
   assert.equal(app.runtime.taskDraft.id, 'task-1');
   app.stop();
 });
+test('work search excludes local/private/removed data, normalizes full-width identifiers, and keeps separate private scope',()=>{
+  const rows=buildSearchIndex({
+    business:[{source:'wanjia',merchantId:'００１',merchantName:'商户样例',industry:'生活'}],
+    agents:[{agentId:'REL-001',name:'样例私人助手'}],
+    tasks:[
+      {id:'p',title:'样例私事',privacy:'private'},
+      {id:'a',title:'样例历史',status:'archived'},
+      {id:'b',title:'样例已删除',deletedAt:'2026-11-30'},
+      {id:'c',title:'样例本机',agentContext:{agentId:'rel-001'}},
+      {id:'d',title:'样例任务',status:'done'},
+    ],intelligence:[{externalId:'ix',company:'huahuo',title:'样例资讯',factSummary:'本周资讯',publishedAt:'2026-12-03'}],
+  });
+  const query=(q,opts)=>searchWorkspace(rows,q,opts).map(x=>x.target?.id);
+  assert.deepEqual(query('样例',{scope:'task'}),['d']);
+  assert.deepEqual(query('样例',{scope:'private',includePrivate:true}),['p']);
+  assert.deepEqual(query('样例',{scope:'private',includePrivate:false}),[]);
+  assert.deepEqual(query('万嘉 001',{scope:'customer'}),['００１']);
+  assert.deepEqual(query('本周 2026-12-03 花火',{scope:'intelligence'}),['ix']);
+  assert.deepEqual(query('样例').sort(),['００１','d','ix'].sort());
+});
+test('completing a task stamps its transition, reopening clears it, edits keep the date and logout clears search',async()=>{
+  const values=new Map();
+  const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+  const store=createStateStore({storage,deviceId:'test-transition'});
+  let time='2026-12-18T07:30:00+08:00';
+  const app=createCeoOsApplication({storage,store,createOperatingRuntime:false,now:()=>time,
+    document:{getElementById:()=>null,addEventListener(){}}});
+  await app.start();
+  try {
+    app.saveTask({id:'t',title:'更新演示',status:'todo'});
+    app.saveTask({id:'t',status:'done'});
+    const task=()=>store.load().collections.tasks.find(t=>t.id==='t');
+    const initial=time;
+    assert.equal(task().completedAt,initial);
+    time='2026-12-19T07:30:00+08:00';
+    app.saveTask({id:'t',title:'已改标题'});
+    assert.equal(task().completedAt,initial);
+    app.saveTask({id:'t',status:'todo'});
+    assert.equal(task().completedAt,null);
+    app.saveTask({id:'t',status:'completed'});
+    assert.equal(task().completedAt,time);
+    Object.assign(app.runtime,{searchQuery:'个人示例',searchScope:'private',searchResults:[{title:'个人示例'}]});
+  } finally {app.stop();}
+  assert.equal(app.runtime.searchQuery,'');
+  assert.equal(app.runtime.searchScope,'all');
+  assert.deepEqual(app.runtime.searchResults,[]);
+});

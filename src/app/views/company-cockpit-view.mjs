@@ -1,6 +1,7 @@
-import { huahuoOrderNote, evidenceSummary } from '../source-evidence.mjs?v=2.12.10';
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.12.10';
-import { formatBeijingReadTime, formatBusinessDate, formatCurrency } from '../value-utils.mjs?v=2.12.10';
+import { companyMeasure, usableSource } from '../executive-facts.mjs?v=2.13.0';
+import { huahuoOrderNote, evidenceSummary } from '../source-evidence.mjs?v=2.13.0';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.13.0';
+import { formatBeijingReadTime, formatBusinessDate, formatCurrency } from '../value-utils.mjs?v=2.13.0';
 
 function valueOf(item) {
   if (!item.available) return '待核验';
@@ -46,12 +47,19 @@ export function render(container, viewModel = {}, company) {
   const cockpit = viewModel.companyCockpits?.[company];
   if (!cockpit) { container.innerHTML = renderState('empty', '公司经营驾驶舱'); return; }
   const source = viewModel.sources?.[company];
-  const note = evidenceNote(company, source);
+  const ready=usableSource(viewModel,company);
+  const note = ready?evidenceNote(company, source):'本轮数据待核验，恢复后再查看经营指标。';
+  const summary=cockpit.summary.map(item=>{
+    const fact=companyMeasure(viewModel,company,item.key);
+    const value=fact?fact.value:item.value;
+    const available=ready && Number.isFinite(value);
+    return `<article><button type="button" class="exec-measure" data-exec-company="${escapeHtml(company)}" data-exec-measure="${escapeHtml(item.key)}" aria-haspopup="dialog"><span>${escapeHtml(item.label)}</span><strong>${escapeHtml(valueOf({...item,value,available}))}</strong><small>${available?'飞书 ERP':'字段待核验'} · 查看来源</small></button></article>`;
+  }).join('');
   const businessDate = formatBusinessDate(source?.dataStatus?.dataDate ?? source?.dataDate);
   const readTime = formatBeijingReadTime(source?.fetchedAt);
   container.innerHTML = `<div class="company-operating-stack" data-company-cockpit="${escapeHtml(company)}">
-    <section class="company-tier company-tier-summary"><header><div><span class="v13-eyebrow">CEO OVERVIEW</span><h2>CEO 总览</h2></div><span class="source-pill">${escapeHtml(sourceText(cockpit.source, source?.summary))}</span></header><div class="company-summary-grid">${cockpit.summary.map((item) => `<article><span>${escapeHtml(item.label)}</span><strong>${escapeHtml(valueOf(item))}</strong><small>${item.available ? '飞书 ERP' : '字段待核验'}</small></article>`).join('')}</div>${note ? `<p class="company-proof-note">${escapeHtml(note)}</p>` : ''}</section>
-    <section class="company-tier"><header><div><span class="v13-eyebrow">OPERATING ANALYSIS</span><h2>经营分析</h2></div></header><div class="company-analysis-grid">${cockpit.analysis.map((item) => `<article><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description)}</p><small>${cockpit.source.state === 'synced' ? '基于当前事实源分析' : '连接后自动生成经营判断'}</small></article>`).join('')}</div></section>
+    <section class="company-tier company-tier-summary"><header><div><span class="v13-eyebrow">CEO OVERVIEW</span><h2>CEO 总览</h2></div><span class="source-pill">${ready?escapeHtml(sourceText(cockpit.source, source?.summary)):'本轮未核实'}</span></header><div class="company-summary-grid">${summary}</div>${note ? `<p class="company-proof-note">${escapeHtml(note)}</p>` : ''}</section>
+    <section class="company-tier"><header><div><span class="v13-eyebrow">OPERATING ANALYSIS</span><h2>经营分析</h2></div><button type="button" class="v13-action" data-exec-pane="analysis">查看经营判断</button></header><div class="company-analysis-grid">${cockpit.analysis.map((item) => `<article><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description)}</p><small>${ready && cockpit.source.state === 'synced' ? '核对范围' : '来源待核验'}</small></article>`).join('')}</div></section>
     <section class="company-tier company-risk-intel-grid"><div><header><h2>当前风险</h2><span>${cockpit.risks.length} 条</span></header>${cockpit.risks.length ? `<div class="v13-list">${cockpit.risks.map((item) => `<div class="v13-row"><strong>${escapeHtml(item.factSummary || item.title || '待核对事项')}</strong></div>`).join('')}</div>` : renderState('empty', '当前风险')}</div><div><header><h2>相关情报</h2><span>${cockpit.intelligence.length} 条</span></header>${cockpit.intelligence.length ? `<div class="v13-list">${cockpit.intelligence.map((item) => `<div class="v13-row"><strong>${escapeHtml(item.title)}</strong></div>`).join('')}</div>` : renderState('empty', '相关情报')}</div></section>
     <section class="company-tier company-tier-evidence"><header><div><span class="v13-eyebrow">SOURCE EVIDENCE</span><h2>原始明细与专业工具</h2><p>${company === 'lingli' ? '最近入账' : '数据截至'} ${businessDate} · 最近读取 ${readTime}</p></div><button class="v13-action v13-action-primary" data-company-specialist="${escapeHtml(cockpit.specialistAction.targetId)}">${escapeHtml(cockpit.specialistAction.label)}</button></header></section>
   </div>`;

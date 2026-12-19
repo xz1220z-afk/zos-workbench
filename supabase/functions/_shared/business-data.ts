@@ -9,11 +9,13 @@ import {
   resolveTableByNames,
 } from './feishu.ts';
 import { feishuNumber, feishuText, roundMoney } from './feishu-values.mjs';
+import { isSingleDay } from './wanjia-activity.mjs';
+import { deliveryEvidence } from './huahuo-delivery.mjs';
 import { LINGLI_TABLE_ALIASES, summarizeLingli } from './lingli-data.mjs';
 
 export type BusinessSource = 'all' | 'wanjia' | 'huahuo' | 'lingli' | 'projects';
 
-function fieldsOf(record: FeishuRecord | Record<string, unknown>) {
+function fieldsOf(record: FeishuRecord): Record<string, unknown> {
   return 'fields' in record && record.fields && typeof record.fields === 'object' ? record.fields : record;
 }
 
@@ -41,7 +43,7 @@ function sum(records: FeishuRecord[], ...fieldNames: string[]) {
 
 function feishuList(value: unknown) {
   const text = feishuText(value);
-  return [...new Set(text.split(/[、,，;；]/).map((item) => item.trim()).filter(Boolean))];
+  return [...new Set(text.split(/[、,，;；]/).map((item: string) => item.trim()).filter(Boolean))];
 }
 
 function shanghaiDate(value = new Date()) {
@@ -173,7 +175,7 @@ function buildWanjiaRecords(records: FeishuRecord[]) {
   };
 }
 
-function buildHuahuoRecords(records: FeishuRecord[]) {
+function buildHuahuoRecords(records: FeishuRecord[], delivery: ReturnType<typeof deliveryEvidence>) {
   return {
     source: 'huahuo', mode: 'read_only', scannedAt: new Date().toISOString(),
     records: records.map((record, index) => {
@@ -190,6 +192,7 @@ function buildHuahuoRecords(records: FeishuRecord[]) {
         contractVersion: '1.7',
         clientName: feishuText(pick(record, '客户名称', '客户'), '未指定'),
         projectName: feishuText(fields['项目名称'], '花火项目'),
+        ...delivery.byProject.get(record.record_id),
         projectType: feishuText(pick(record, '项目类型', '项目来源'), '其他'),
         shootingDate,
         startAt,
@@ -283,11 +286,11 @@ export async function readBusinessSources(requestedSource: BusinessSource = 'all
     listRecords(accessToken, FEISHU_TARGETS.huahuo.project, [
       '项目编号', '项目名称', '订单', '项目来源', '项目负责人', '项目成员', '拍摄地点', '项目状态',
       '【预算】合同金额', '【预算】已收金额', '合同金额', '已收金额', '负责人', '项目类型',
-      '回款状态', '利润状态', '最近更新时间', '更新时间', '拍摄日期',
+      '回款状态', '利润状态', '最近更新时间', '更新时间', '拍摄日期', '是否测试', '交付状态',
       '开始时间', '拍摄开始时间', '结束时间', '拍摄结束时间', '岗位', '角色', '人员角色',
     ]),
     listRecords(accessToken, FEISHU_TARGETS.huahuo.delivery, [
-      '交付编号', '项目', '订单', '交付类型', '计划交付日期', '实际交付日期', '交付状态', '接收人', '交付负责人', '客户确认状态',
+      '交付编号', '是否测试', '项目', '订单', '交付类型', '计划交付日期', '实际交付日期', '交付状态', '接收人', '交付负责人', '客户确认状态',
     ]),
     listRecords(accessToken, FEISHU_TARGETS.huahuo.receipt, [
       '项目', '订单', '收款金额', '到账金额', '实收金额', '收款日期', '到账日期', '收款状态', '回款状态', '状态',
@@ -323,6 +326,7 @@ export async function readBusinessSources(requestedSource: BusinessSource = 'all
       '开班日期', '上课日期', '更新时间',
     ]),
   ]) : [[], [], [], [], [], []];
+  const delivery = deliveryEvidence(projects, deliveries);
   const completedAt = new Date().toISOString();
   const wanjiaValidation = validateWanjiaCurrentState(merchants, completedAt);
   const currentWanjia = wanjiaValidation.state === 'realtime_validated' ? wanjiaValidation.records : [];
@@ -338,13 +342,18 @@ export async function readBusinessSources(requestedSource: BusinessSource = 'all
       health: health(latestWanjia.length), contractVersion: '1.4',
       dataStatus: {
         state: wanjiaValidation.state, validation: wanjiaValidation.validation,
+        singleDay: isSingleDay(wanjiaValidation.dataDate, latestWanjia.map(row => feishuText(pick(row, '数据周期')))),
         dataDate: wanjiaValidation.dataDate, latestRecordCount: latestWanjia.length, lastSyncedAt: completedAt,
         sourceLabel: '万嘉 ERP / 林客当前经营状态',
         sourceTables: wanjiaCurrentTableName ? [wanjiaCurrentTableName] : [],
         missingPreferredTables: ['01.04.04｜林客每日汇总', '01.04.05｜林客异常与待办'],
       },
     },
-    huahuo: { summary: summarizeHuahuo(projects, deliveries, receipts), records: buildHuahuoRecords(projects), health: health(projects.length + deliveries.length + receipts.length), contractVersion: '1.3' },
+    huahuo: {
+      summary: summarizeHuahuo(projects, deliveries, receipts), records: buildHuahuoRecords(projects, delivery),
+      health: health(projects.length + deliveries.length + receipts.length), contractVersion: '1.3',
+      dataStatus: { deliveryCoverage: delivery.coverage },
+    },
     lingli: {
       summary: summarizeLingli({ leads, students, income, costs, lessons, classes }, { asOf: completedAt }),
       records: buildLingliRecords(classes),

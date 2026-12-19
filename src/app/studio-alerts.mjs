@@ -1,11 +1,12 @@
-import { liveSummary } from './live-monitor.mjs?v=2.12.10';
-import { formatBeijingReadTime } from './value-utils.mjs?v=2.12.10';
-import { homeAppearsOffline } from './homepage-presence.mjs?v=2.12.10';
-import { escapeHtml } from './views/view-utils.mjs?v=2.12.10';
-import { overdueDeadline } from './views/task-view.mjs?v=2.12.10';
-import { buildRunBoard } from './studio-runs.mjs?v=2.12.10';
+import { liveSummary } from './live-monitor.mjs?v=2.13.0';
+import { operatingRisks, activityWatch, deliveryWatch } from './executive-facts.mjs?v=2.13.0';
+import { formatBeijingReadTime } from './value-utils.mjs?v=2.13.0';
+import { homeAppearsOffline } from './homepage-presence.mjs?v=2.13.0';
+import { escapeHtml } from './views/view-utils.mjs?v=2.13.0';
+import { overdueDeadline } from './views/task-view.mjs?v=2.13.0';
+import { buildRunBoard } from './studio-runs.mjs?v=2.13.0';
 
-const CATEGORIES = { all: '全部', data: '来源', tasks: '逾期', automation: '自动化', sync: '同步' };
+const CATEGORIES = { all: '全部', business:'经营', data: '来源', tasks: '逾期', automation: '自动化', sync: '同步' };
 const SEVERITY = { critical: '优先处理', warning: '需关注', waiting: '待核验' };
 const PRIORITY = { critical: 0, warning: 1, waiting: 2 };
 const SOURCES = {
@@ -233,6 +234,7 @@ export function buildAlerts(model = {}) {
   const board = buildRunBoard(model);
   const complete = collectSources(model, add);
   collectTasks(model, add);
+  for (const issue of operatingRisks(model)) add(issue);
   collectAutomation(model, board, add);
   const live = model.liveStatus ? liveSummary(model.liveStatus) : null;
   if (live) items.push(...live.issues);
@@ -246,7 +248,7 @@ export function buildAlerts(model = {}) {
   const counts = { all: items.length, data: 0, tasks: 0, automation: 0, sync: 0 };
   const severity = { critical: 0, warning: 0, waiting: 0 };
   for (const item of items) {
-    counts[item.category]++;
+    counts[item.category]=(counts[item.category] || 0)+1;
     severity[item.severity]++;
   }
   const verified = {
@@ -256,10 +258,20 @@ export function buildAlerts(model = {}) {
     automation: live ? live.complete && !board.unknown : board.known && !board.unknown,
   };
   verified.all = Object.values(verified).every(Boolean);
+  if (model.sources?.wanjia || model.sources?.huahuo || Array.isArray(model.projects)) {
+    const watch=activityWatch(model);
+    verified.business=complete && deliveryWatch(model).complete && Boolean(watch.covered && watch.covered===model.sources?.wanjia?.latestSnapshot?.records?.length);
+    if (!verified.business) verified.all=false;
+  }
   return { items, total: items.length, ...severity, counts, verified, live, known: Boolean(items.length) || verified.all };
 }
 
 function actionButton(item) {
+  if (item.category==='business') {
+    const link=item.source==='projects'?`data-exec-project="${escapeHtml(item.recordId)}"`
+      : item.source==='huahuo'?`data-exec-record="huahuo" data-exec-id="${escapeHtml(item.recordId)}"`:item.id==='merchant-flags'?'data-exec-watch="flags"':'data-exec-watch';
+    return `<button type="button" class="studio-alert-action" ${link}>${escapeHtml(item.action)}<span aria-hidden="true">›</span></button>`;
+  }
   const target = item.liveProvider ? `data-page="agent-workbench" data-studio-jump="live-panel" data-studio-filter="${escapeHtml(item.liveFilter)}" data-live-source="${escapeHtml(item.liveProvider)}" data-live-target="${escapeHtml(item.liveItem)}"`
     : item.section ? `data-alert-section="${item.section}"`
     : item.taskId ? `data-alert-task="${escapeHtml(item.taskId)}"`
@@ -314,6 +326,10 @@ function liveNotes(model, result, active) {
 export function renderAlerts(model = {}, filter = 'all') {
   const result = buildAlerts(model);
   const active = Object.hasOwn(CATEGORIES, filter) ? filter : 'all';
+  const deadlines=active==='business'?deliveryWatch(model):null;
+  const dueNote=deadlines?.total==null?'花火交付期限待核验。':
+    `花火 ${deadlines.total} 个未关闭项目中，${deadlines.covered} 个有明确的交付期限。`
+    +(deadlines.unresolved==null?'交付表关联覆盖待核验。':deadlines.unresolved?`另有 ${deadlines.unresolved} 条交付记录待核验。`:'');
   const items = active === 'all' ? result.items : result.items.filter(item => item.category === active);
   const filters = Object.entries(CATEGORIES).map(([key, label]) => {
     const count = result.counts[key] || (result.verified[key] ? 0 : '—');
@@ -335,6 +351,7 @@ export function renderAlerts(model = {}, filter = 'all') {
   return `<section class="studio-alerts" id="studio-alerts" tabindex="-1" aria-labelledby="studio-alert-title">
     <div class="studio-alert-head"><h3 id="studio-alert-title">待跟进</h3><span>${summary}</span></div>
     <div class="studio-alert-filters" role="group" aria-label="异常分类">${filters}</div>
+    ${active==='business'?'<p class="studio-alert-scope">'+escapeHtml(dueNote)+'<button type="button" data-exec-company="huahuo">查看项目</button><br>万嘉需有连续四天的日数据，首日有支付、随后三天为零才提示回访。<button type="button" data-exec-watch>查看覆盖情况</button></p>':''}
     ${active === 'automation' && !result.live ? '<p class="studio-alert-scope">检查已载入的 Agent 运行记录和提醒排程。独立定时任务需另查执行日志。</p>' : ''}
     ${content}
     ${liveNotes(model,result,active)}

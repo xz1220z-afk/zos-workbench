@@ -1,8 +1,8 @@
-import { renderAlerts } from '../studio-alerts.mjs?v=2.12.10';
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.12.10';
-import { formatBeijingReadTime } from '../value-utils.mjs?v=2.12.10';
-import { homeAppearsOffline } from '../homepage-presence.mjs?v=2.12.10';
-import { isSensitiveFieldName } from '../sensitive-fields.mjs?v=2.12.10';
+import { renderAlerts } from '../studio-alerts.mjs?v=2.13.0';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.13.0';
+import { formatBeijingReadTime } from '../value-utils.mjs?v=2.13.0';
+import { homeAppearsOffline } from '../homepage-presence.mjs?v=2.13.0';
+import { isSensitiveFieldName } from '../sensitive-fields.mjs?v=2.13.0';
 
 export { VIEW_STATES };
 

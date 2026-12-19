@@ -28,8 +28,8 @@ test('desktop and mobile navigation expose the approved CEO OS information archi
 });
 
 test('HTML is a modular shell with external design and application entrypoints', () => {
-  assert.match(indexHtml, /<link rel="stylesheet" href="assets\/app\.css\?v=2\.12\.10"\s*\/?>/);
-  assert.match(indexHtml, /<script type="module" src="src\/app\.mjs\?v=2\.12\.10"><\/script>/);
+  assert.match(indexHtml, /<link rel="stylesheet" href="assets\/app\.css\?v=2\.13\.0"\s*\/?>/);
+  assert.match(indexHtml, /<script type="module" src="src\/app\.mjs\?v=2\.13\.0"><\/script>/);
   assert.doesNotMatch(indexHtml, /<style>/);
   assert.doesNotMatch(indexHtml, /<script type="module">[\s\S]*?\/functions\/v1\/zos-business-data/);
 });
@@ -51,14 +51,14 @@ test('responsive CSS preserves dark tokens, safe areas and four-device touch con
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
-test('mobile dashboard follows the action-first order and never embeds sample KPIs', async () => {
+test('mobile dashboard puts company evidence and the decision entry first and never embeds sample KPIs', async () => {
   const { render } = await import('../src/app/views/mobile-view.mjs');
   const rootNode = { innerHTML: '' };
   render(rootNode, { today: '2026-12-11', decisions: [
     { id: 'd-1', title: '检查业务事项', status: 'open', requiresCeoDecision: true },
   ] });
   const source = rootNode.innerHTML;
-  const order = ['今日重点', '检查业务事项', '今日日程', 'mobile-business-exceptions', 'mobile-agent-metrics'];
+  const order = ['今日重点', 'data-home-queue="ceo"', 'mobile-business-exceptions', '检查业务事项', '今日日程', 'mobile-agent-metrics'];
   const positions = order.map(key => source.indexOf(key));
   assert.ok(positions.every((position, i) => position >= 0 && (!i || position > positions[i-1])),
     'real mobile output must prioritize decisions, agenda and company information before agent statistics');

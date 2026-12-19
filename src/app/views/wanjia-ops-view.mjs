@@ -1,6 +1,6 @@
-import { formatBeijingReadTime, formatBusinessDate } from '../value-utils.mjs?v=2.12.10';
-import { escapeHtml } from './view-utils.mjs?v=2.12.10';
-import { buildWanjiaOpsNavigation } from '../wanjia-ops-navigation.mjs?v=2.12.10';
+import { formatBeijingReadTime, formatBusinessDate } from '../value-utils.mjs?v=2.13.0';
+import { escapeHtml } from './view-utils.mjs?v=2.13.0';
+import { buildWanjiaOpsNavigation } from '../wanjia-ops-navigation.mjs?v=2.13.0';
 
 function safe(value, fallback = '待同步') {
   return value === null || value === undefined || value === '' ? fallback : escapeHtml(String(value));
@@ -58,7 +58,7 @@ function historicalPanel(reference) {
 
 function latestCompleteDayPanel(reference) {
   if (!reference) return '';
-  return `<section class="wanjia-history-reference" aria-label="最近匹配批次"><strong>最近匹配批次</strong><div><span>数据截至 ${formatBusinessDate(reference.dataDate)}</span><span>匹配商户 ${safe(reference.totalMerchants)} 家</span><span>动销商家 ${safe(reference.activeMerchants, '待核验')}</span><span>支付 GMV ${money(reference.paymentGmv)}</span></div></section>`;
+  return `<section class="wanjia-history-reference" aria-label="最近匹配批次"><strong>最近匹配批次</strong><button type="button" class="exec-measure" data-exec-company="wanjia" aria-haspopup="dialog"><span>数据截至 ${formatBusinessDate(reference.dataDate)}</span><span>匹配商户 ${safe(reference.totalMerchants)} 家</span><span>动销商家 ${safe(reference.activeMerchants, '待核验')}</span><span>支付 GMV ${money(reference.paymentGmv)}</span><small>支付 GMV 非收入 · 查看本批商户明细 ›</small></button></section>`;
 }
 
 function historyFilterOptions(rows = []) {

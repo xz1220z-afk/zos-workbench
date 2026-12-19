@@ -127,6 +127,10 @@ export async function fetchBusinessData({ url, anonKey, accessToken, source, his
     };
     if (selected.latestSnapshot) normalized.latestSnapshot = selected.latestSnapshot;
     if (selected.dataStatus) normalized.dataStatus = selected.dataStatus;
+    if (source === 'wanjia' && selected.paymentWindow?.version === 1 && Array.isArray(selected.paymentWindow.rows)) {
+      const { version, day, rows } = selected.paymentWindow;
+      normalized.paymentWindow = { version, day, rows };
+    }
     const history = selected.history || selected.historical || null;
     // Keep the existing read-only contract byte-for-byte stable for every
     // source that does not expose a historical adapter yet.

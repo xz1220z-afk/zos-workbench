@@ -5,11 +5,13 @@ function endpoint(baseUrl) {
 export function createAiAssistantClient({ url, anonKey, getAccessToken, fetchImpl = globalThis.fetch } = {}) {
   if (!url || !anonKey || typeof getAccessToken !== 'function' || typeof fetchImpl !== 'function') throw new Error('ai_client_configuration_invalid');
   return {
-    async ask(payload = {}) {
+    async ask(payload = {}, {signal} = {}) {
+      signal?.throwIfAborted();
       const token = await getAccessToken();
+      signal?.throwIfAborted();
       if (!token) throw new Error('authentication_required');
       const response = await fetchImpl(endpoint(url), {
-        method: 'POST',
+        method: 'POST', signal, cache:'no-store', redirect:'error', credentials:'omit',
         headers: { apikey: anonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });

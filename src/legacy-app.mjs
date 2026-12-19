@@ -1,14 +1,14 @@
-import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.12.10';
-import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.12.10';
-import { pageIdFromHash } from './app/router.mjs?v=2.12.10';
-import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.12.10';
-import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.12.10';
-import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.12.10';
+import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.13.0';
+import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.13.0';
+import { pageIdFromHash } from './app/router.mjs?v=2.13.0';
+import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.13.0';
+import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.13.0';
+import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.13.0';
 
-import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.12.10';
-import { dateKey } from './app/calendar-range.mjs?v=2.12.10';
-import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.12.10';
-import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.10';
+import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.13.0';
+import { dateKey } from './app/calendar-range.mjs?v=2.13.0';
+import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.13.0';
+import { createSupabaseTransport } from './supabase-transport.mjs?v=2.13.0';
 
   function syncRequired(value, name) {
     if (!value) throw new Error(`${name} is required`);
@@ -100,7 +100,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.12.10';
 (function() {
   'use strict';
 
-  const APP_VERSION = '2.12.10';
+  const APP_VERSION = '2.13.0';
   const PUBLIC_APP_URL = new URL('.', window.location.href).href;
   const APP_RELEASE_DATE = '2026-12-17';
 

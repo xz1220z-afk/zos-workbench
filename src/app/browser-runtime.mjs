@@ -1,15 +1,16 @@
-import { createJarvisRemote } from './jarvis-remote.mjs?v=2.12.10';
-import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.12.10';
-import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.12.10';
-import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.12.10';
-import { createOperatingLoop } from './operating-loop.mjs?v=2.12.10';
-import { createSyncController } from './sync-controller.mjs?v=2.12.10';
-import { createPushClient } from './push-notifications.mjs?v=2.12.10';
-import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.12.10';
-import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.12.10';
-import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.12.10';
-import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.12.10';
-import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.12.10';
+import { readTrend } from './executive-trends.mjs?v=2.13.0';
+import { createJarvisRemote } from './jarvis-remote.mjs?v=2.13.0';
+import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.13.0';
+import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.13.0';
+import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.13.0';
+import { createOperatingLoop } from './operating-loop.mjs?v=2.13.0';
+import { createSyncController } from './sync-controller.mjs?v=2.13.0';
+import { createPushClient } from './push-notifications.mjs?v=2.13.0';
+import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.13.0';
+import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.13.0';
+import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.13.0';
+import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.13.0';
+import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.13.0';
 
 export const BROWSER_SUPABASE_CONFIG = Object.freeze({
   url: 'https://dtwvyramgbwtlyhmkhkd.supabase.co',
@@ -54,7 +55,9 @@ function sourceTimeout() {
 }
 
 async function requestPrivate(fetchImpl, endpoint, { readJson = true, ...options }) {
-  const signal = AbortSignal.timeout(30_000);
+  options.signal?.throwIfAborted();
+  const deadline = AbortSignal.timeout(30_000);
+  const signal = options.signal && AbortSignal.any ? AbortSignal.any([deadline,options.signal]) : deadline;
   try {
     const response = await fetchImpl(endpoint, {
       ...options, signal, cache: 'no-store', redirect: 'error', credentials: 'omit',
@@ -250,6 +253,14 @@ export async function createBrowserOperatingRuntime({
 
   return {
     operatingLoop, syncController, realtimeSignal, jarvisRemote, session,
+    loadExecutiveTrend: async ({today,metric,signal}) => readTrend({
+      base:config.url,owner:session.userId,anonKey:config.anonKey,token:await getAccessToken(),today,metric,
+      request:async (endpoint,options)=>{
+        const {ok,payload}=await requestPrivate(fetchImpl,endpoint,{...options,signal});
+        if (!ok) throw new Error('trend_unavailable');
+        return payload;
+      },
+    }),
     pushClient: createPushClient({ ...config, getAccessToken, fetchImpl }),
     loadIntelligence: async (options) => loadIntelligenceRows(fetchImpl, config, await getAccessToken(), options),
     loadExternalCalendar: async (options) => loadExternalCalendar(fetchImpl, config, await getAccessToken(), options),

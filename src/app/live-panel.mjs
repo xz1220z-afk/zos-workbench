@@ -1,5 +1,5 @@
-import { REMOTE_MESSAGES, safeLabel } from './live-monitor.mjs?v=2.12.10';
-import { escapeHtml } from './views/view-utils.mjs?v=2.12.10';
+import { REMOTE_MESSAGES, safeLabel } from './live-monitor.mjs?v=2.13.0';
+import { escapeHtml } from './views/view-utils.mjs?v=2.13.0';
 
 const PROVIDERS = { codex: 'Codex', hermes: 'Hermes' };
 const STATES = {
@@ -58,7 +58,7 @@ function providerRows(provider, data, checkedAt) {
   return items;
 }
 
-function providerInfo(provider, snapshot) {
+export function providerInfo(provider, snapshot) {
   const data = snapshot.sources?.[provider];
   const readable = snapshot.state === 'ready' && validTime(snapshot.fetchedAt)
     && ['connected', 'partial'].includes(data?.state) && Array.isArray(data?.items);
