@@ -28,3 +28,12 @@ test('must read caps at three, keeps highest scores, and never promotes undated 
  const m=sixSections({...input,items,watch:[{...race,topic:'同行招生与试听',score:99}]});
  assert.deepEqual(m.must.map(x=>x.score),[96,94,91]);assert.equal(m.risk.length,5);assert.equal(m.peer.length,1);
 });
+test('explicit CEO scope reaches the linked edition, owner veto wins and unrelated decisions stay out',async()=>{
+ const {partitionDecisions}=await import('../src/app/decision-center.mjs');
+ const d={externalId:race.externalId,decisionScope:'ceo',status:'open',question:'是否增加场次？',options:['增加','维持']};
+ const cases=[d,{...d,requiresCeoDecision:false},{...d,requiresCeoDecision:true,decisionScope:'owner'},{...d,externalId:'other'}];
+ assert.deepEqual(sixSections(input,cases).approval,[d]);
+ const el={};
+ render(el,{dailyIndustry:input,decisionQueues:partitionDecisions(cases)});
+ assert.equal(el.innerHTML.split(d.question).length,2);
+});

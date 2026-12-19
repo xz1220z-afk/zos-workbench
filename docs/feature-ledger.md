@@ -227,3 +227,7 @@
 ## v2.12.9
 
 行业晨报入口沿用首页和情报中心。industry-digest.mjs 对当天可见的经营卡片分组，intelligence-view.mjs 与 studio.css 渲染六板块。保留评分、来源和已忽略过滤。三天内的明确本地活动可作为临期提醒。无审批依据不生成待决策。测试见 six-sections.test.mjs。完整恢复前端 3fe473f 可回滚，云端出刊、审批记录与定时任务不受影响。
+
+## v2.12.10
+
+行业晨报识别显式 CEO 范围，保留关联、隐私和选项校验。测试见 six-sections.test.mjs，回滚至 d5139db。

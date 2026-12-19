@@ -1,6 +1,6 @@
-import { createRecord as defaultCreateRecord, touchRecord as defaultTouchRecord } from '../data-model.mjs?v=2.12.9';
-import { humanText } from './value-utils.mjs?v=2.12.9';
-import { hasUnfinished, isDone, isHighRisk, isRevenuePending } from '../risk-detector.mjs?v=2.12.9';
+import { createRecord as defaultCreateRecord, touchRecord as defaultTouchRecord } from '../data-model.mjs?v=2.12.10';
+import { humanText } from './value-utils.mjs?v=2.12.10';
+import { hasUnfinished, isDone, isHighRisk, isRevenuePending } from '../risk-detector.mjs?v=2.12.10';
 
 const TRANSITIONS = Object.freeze({
   open: new Set(['approved', 'rejected', 'deferred', 'pending_resolution']),

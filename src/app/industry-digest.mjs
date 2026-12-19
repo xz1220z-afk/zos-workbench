@@ -1,5 +1,5 @@
-import { buildOperatingBrief as rankBrief } from './operating-relevance.mjs?v=2.12.9';
-import { morningWindow } from './morning-brief.mjs?v=2.12.9';
+import { buildOperatingBrief as rankBrief } from './operating-relevance.mjs?v=2.12.10';
+import { morningWindow } from './morning-brief.mjs?v=2.12.10';
 
 const visible = source => source?.state === 'synced' || source?.state === 'sampled';
 const tick = value => value ? Date.parse(value) : NaN;
@@ -104,7 +104,9 @@ export function sixSections(digest={},decisions=[]){
   }
   result.must.sort((a,b)=>(a.urgent?a.days:99)-(b.urgent?b.days:99)||b.score-a.score);
   result.must=result.must.slice(0,3);
-  result.approval=(Array.isArray(decisions)?decisions:[]).filter(d=>d?.status==='open'&&d.requiresCeoDecision===true
+  result.approval=(Array.isArray(decisions)?decisions:[]).filter(d=>d?.status==='open'
+    && d.requiresCeoDecision!==false && d.decisionScope!=='owner'
+    && (d.requiresCeoDecision===true || d.decisionScope==='ceo')
     && seen.has(d.externalId)&&!d.deletedAt&&!d.deleted_at&&d.privacy!=='private'&&!d.verificationReason
     &&typeof d.question==='string'&&d.question.trim()&&Array.isArray(d.options)
     &&new Set(d.options.filter(o=>typeof o==='string'&&o.trim()).map(o=>o.trim())).size>=2);

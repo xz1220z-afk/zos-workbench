@@ -1,5 +1,5 @@
-import { displayValue } from './view-utils.mjs?v=2.12.9';
-import { formatCurrency } from '../value-utils.mjs?v=2.12.9';
+import { displayValue } from './view-utils.mjs?v=2.12.10';
+import { formatCurrency } from '../value-utils.mjs?v=2.12.10';
 
 export function render(container, viewModel = {}) {
   if (!container) return;

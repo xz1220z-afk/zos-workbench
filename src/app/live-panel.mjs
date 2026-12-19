@@ -1,5 +1,5 @@
-import { REMOTE_MESSAGES, safeLabel } from './live-monitor.mjs?v=2.12.9';
-import { escapeHtml } from './views/view-utils.mjs?v=2.12.9';
+import { REMOTE_MESSAGES, safeLabel } from './live-monitor.mjs?v=2.12.10';
+import { escapeHtml } from './views/view-utils.mjs?v=2.12.10';
 
 const PROVIDERS = { codex: 'Codex', hermes: 'Hermes' };
 const STATES = {
