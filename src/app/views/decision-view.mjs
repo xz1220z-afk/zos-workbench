@@ -1,8 +1,8 @@
-import { activityWatch } from '../executive-facts.mjs?v=2.14.0';
-import { escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.14.0';
-import { humanText } from '../value-utils.mjs?v=2.14.0';
-import { classifyDecision, partitionDecisions } from '../decision-center.mjs?v=2.14.0';
-import { COMPANY_COCKPIT_CONFIG } from '../company-cockpit.mjs?v=2.14.0';
+import { activityWatch, beijingDay } from '../executive-facts.mjs?v=2.15.0';
+import { escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.15.0';
+import { humanText } from '../value-utils.mjs?v=2.15.0';
+import { classifyDecision, partitionDecisions } from '../decision-center.mjs?v=2.15.0';
+import { COMPANY_COCKPIT_CONFIG } from '../company-cockpit.mjs?v=2.15.0';
 
 export { VIEW_STATES };
 
@@ -63,6 +63,21 @@ function sourceButton(item) {
   return `<button class="v13-action v13-action-quiet" type="button" data-decision-source="${escapeHtml(item.id)}">查看来源</button>`;
 }
 
+// Read evidence only. A decision, assignment or release is not an execution receipt.
+function followUp(item) {
+  const owner=humanText(item.owner || item.assignee || item.responsiblePerson,'未指定');
+  const due=beijingDay(item.dueAt || item.dueDate || item.deadline) || '未约定';
+  const result=humanText(item.outcome || item.executionResult || item.resultSummary,'暂无回报');
+  const advice=item.status==='pending_resolution'?'核对来源是否恢复正常，再确认解除或重新打开。'
+    :item.status==='deferred'?'核对暂缓原因，条件满足后重新打开。'
+    :item.verificationReason?'先查原项目与交付、收款凭证，核实后再决定是否上报。'
+    :item.status==='open' && classifyDecision(item)==='ceo'?'核对依据后选择采纳、交负责人或暂缓，备注中写明跟进人和期限。'
+    :item.status==='open'?'核对进度和完成依据，需要拍板时转回待我决策。'
+    :item.status==='approved' && result==='暂无回报'?'向负责人核实执行结果，采纳建议不代表已执行。':'';
+  return `<dl class="z15-followup">${[['负责人',owner],['期限',due],['执行结果',result]].map(([key,value])=>
+    `<div><dt>${key}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>${advice?`<p class="z15-next">${advice}</p>`:''}`;
+}
+
 function ceoCard(item) {
   const severity = humanText(item.severity, '待判断');
   const key = RISK_LEVELS.get(severity) ?? severity.toLowerCase();
@@ -71,6 +86,7 @@ function ceoCard(item) {
     <div class="decision-card-meta"><span class="v13-chip v13-severity-${severityClass}">${escapeHtml(SEVERITY_LABELS[severityClass] || severity)}</span><span>${escapeHtml(companyLabel(item))}</span></div>
     <h3>${escapeHtml(decisionTitle(item))}</h3>
     <p>建议：${escapeHtml(humanText(item.recommendedAction, '暂无建议，请先核对事实来源'))}</p>
+    ${followUp(item)}
     <div class="decision-card-actions">
       ${actionButton(item, 'approve', '采纳建议', 'v13-action-primary')}
       ${actionButton(item, 'delegate', '交负责人')}
@@ -85,6 +101,7 @@ function ownerCard(item) {
     <div class="decision-card-meta"><span class="v13-chip">${item.verificationReason ? '待复核' : '负责人跟进'}</span><span>${escapeHtml(companyLabel(item))}</span></div>
     <h3>${escapeHtml(decisionTitle(item))}</h3>
     <p>${escapeHtml(humanText(item.verificationReason || item.decisionNote || item.recommendedAction, '等待负责人更新下一步'))}</p>
+    ${followUp(item)}
     <div class="decision-card-actions">${actionButton(item, 'escalate', '转回待我决策')}${sourceButton(item)}</div>
   </article>`;
 }
@@ -94,7 +111,7 @@ function historyRow(item, selected = false) {
   const deferred = item.status === 'deferred';
   return `<article class="decision-history-row" data-decision-card="${escapeHtml(item.id)}">
     <label class="decision-select-control"><input type="checkbox" data-decision-select="${escapeHtml(item.id)}" aria-label="选择${escapeHtml(decisionTitle(item))}" ${selected ? 'checked' : ''}><span aria-hidden="true"></span></label>
-    <div><span class="v13-chip">${escapeHtml(enumLabel(STATUS_LABELS, item.status, '历史'))}</span><strong>${escapeHtml(decisionTitle(item))}</strong><small>${escapeHtml(humanText(item.decisionNote, '已保留完整处理记录'))}</small></div>
+    <div><span class="v13-chip">${escapeHtml(enumLabel(STATUS_LABELS, item.status, '历史'))}</span><strong>${escapeHtml(decisionTitle(item))}</strong><small>${escapeHtml(humanText(item.decisionNote, '已保留完整处理记录'))}</small><details><summary>跟进与结果</summary>${followUp(item)}</details></div>
     <div class="decision-history-actions">
       ${pending ? actionButton(item, 'resolve', '确认解除', 'v13-action-primary') : ''}
       ${(pending || deferred) ? actionButton(item, 'reopen', '重新打开') : ''}
@@ -133,6 +150,7 @@ function drawer(decisions, ui) {
     <aside class="decision-action-drawer" role="dialog" aria-modal="true" aria-label="${escapeHtml(label)}">
       <header><div><span class="v13-chip">${escapeHtml(companyLabel(item))}</span><h2>${escapeHtml(label)}</h2></div><button class="v13-action v13-action-icon" type="button" data-decision-close aria-label="关闭">×</button></header>
       <div class="decision-drawer-fact"><small>${item.verificationReason ? '待复核' : '事实'}</small><strong>${escapeHtml(decisionTitle(item))}</strong><p>${escapeHtml(humanText(item.verificationReason || item.recommendedAction, '暂无系统建议'))}</p></div>
+      ${followUp(item)}
       ${isSource ? `<div class="decision-source-detail"><dl><dt>来源系统</dt><dd>${escapeHtml(enumLabel(SOURCE_LABELS, item.source, '未知来源'))}</dd><dt>记录编号</dt><dd>${escapeHtml(humanText(item.sourceRecordId, item.id))}</dd><dt>更新时间</dt><dd>${escapeHtml(humanText(item.sourceUpdatedAt, '未提供'))}</dd></dl>${sourceUrl ? `<a class="v13-action v13-action-primary" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">打开真实来源</a>` : '<p class="decision-inline-note">当前记录没有可验证的网页链接，已展示来源详情。</p>'}${canPreviewWrite ? `<button class="v13-action" type="button" data-preview-decision="${escapeHtml(item.id)}">预览更新</button>` : ''}</div>` : `<label class="decision-note-field"><span>处理备注</span><textarea data-decision-note rows="4" placeholder="写清负责人、时间或暂缓原因">${escapeHtml(humanText(action.note, ''))}</textarea></label>
       ${ui.error ? `<p class="decision-inline-error" role="alert">${escapeHtml(ui.error)}</p>` : ''}
       <footer><button class="v13-action" type="button" data-decision-close>取消</button><button class="v13-action v13-action-primary" type="button" data-decision-confirm ${ui.busy ? 'disabled aria-busy="true"' : ''}>${ui.busy ? '正在保存…' : `确认${escapeHtml(label)}`}</button></footer>`}

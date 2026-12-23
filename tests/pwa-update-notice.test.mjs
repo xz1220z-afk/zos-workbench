@@ -4,7 +4,7 @@ import vm from 'node:vm';
 const source=readFileSync(new URL('../src/legacy-app.mjs',import.meta.url),'utf8');
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 assert.match(html,/id="workbenchUpdateAction" hidden/);
-assert.match(html,/v2\.14\.0 · 当前页面/);
+assert.match(html,/v2\.15\.0 · 当前页面/);
 for(const controlled of [true,false]){
   const workers=new EventTarget(), button=new EventTarget(), action={hidden:true}, status={};
   workers.controller=controlled?{}:null;

@@ -1,8 +1,8 @@
-import { liveSummary } from './live-monitor.mjs?v=2.14.0';
-import { normalizeLayout, studioIcon } from './studio-layout.mjs?v=2.14.0';
-import { buildRunBoard } from './studio-runs.mjs?v=2.14.0';
-import { buildAlerts } from './studio-alerts.mjs?v=2.14.0';
-import { escapeHtml } from './views/view-utils.mjs?v=2.14.0';
+import { liveSummary } from './live-monitor.mjs?v=2.15.0';
+import { normalizeLayout, studioIcon } from './studio-layout.mjs?v=2.15.0';
+import { buildRunBoard } from './studio-runs.mjs?v=2.15.0';
+import { buildAlerts } from './studio-alerts.mjs?v=2.15.0';
+import { escapeHtml } from './views/view-utils.mjs?v=2.15.0';
 
 export function layoutButton() {
   return `<button type="button" data-layout-action="open" class="studio-edit" aria-haspopup="dialog" aria-label="自定义首页" title="自定义首页">${studioIcon('edit')}<span>自定义首页</span></button>`;
@@ -18,8 +18,29 @@ function statusLink(id, heading, metric, detail, tone, live=false) {
     </button>`;
 }
 
-function alertsLink(model) {
-  const {items, known, critical, warning} = buildAlerts(model);
+// These nudges exist only inside the signed-in workbench. Never request notification permission.
+export function reminderStrip(model, board = buildAlerts(model)) {
+  const labels = {business:'经营', data:'数据', automation:'自动化', tasks:'逾期', sync:'同步'};
+  const items = board.items.filter(row => row.severity === 'critical' || row.severity === 'warning');
+  const groups = new Map();
+  for (const row of items) {
+    if (!Object.hasOwn(labels,row.category)) continue;
+    if (!groups.has(row.category)) groups.set(row.category,[]);
+    groups.get(row.category).push(row);
+  }
+  const rows = [...groups].map(([key,list]) =>
+    `<button type="button" data-page="health" data-studio-jump="studio-alerts" data-studio-filter="${key}"><b>${labels[key]} · ${list.length}</b><span>${escapeHtml(list[0].title)}</span><i aria-hidden="true">›</i></button>`).join('');
+  const at = new Date(model.runNow).getTime();
+  const local = Number.isFinite(at) ? new Date(at+8*3600000).toISOString() : '';
+  const clock = local.slice(11,16);
+  const selected = clock >= '21:30' ? model.eveningDigest : clock >= '07:30' ? model.morningDigest : null;
+  const digest = selected?.body && selected.date === model.today && local.slice(0,10) === model.today
+    ? `<div class="z15-digest"><b>${clock >= '21:30' ? '晚间简报' : '晨间简报'}</b><p>${escapeHtml(selected.body)}</p></div>` : '';
+  return `<div class="z15-reminders">${rows || digest ? `<details data-focus-key="notice-strip"><summary><span>站内提醒</span><small role="status">${board.critical ? board.critical+' 项优先处理' : rows ? groups.size+' 类需关注' : '简报已就绪'}</small></summary>${rows}${digest}</details>` : ''}</div>`;
+}
+
+function alertsLink(model, board = buildAlerts(model)) {
+  const {items, known, critical, warning} = board;
   const count = critical + warning;
   const caption = count ? `${count} 项需处理` : items.length ? '待核验' : known ? '未发现异常' : '待核验';
   const lead = items[0];
@@ -62,12 +83,14 @@ function runsLink(model) {
 // The DOM order follows the saved order, including keyboard focus. Adjacent related
 // modules share a row on a wide screen but work as full-width sections on their own.
 export function liveHomeLinks(model) {
-  return {alerts:alertsLink(model), runs:runsLink(model)};
+  const board = buildAlerts(model);
+  return {alerts:alertsLink(model,board), runs:runsLink(model), reminders:reminderStrip(model,board)};
 }
 export function composeHome(model, slots) {
   const {order, hidden} = normalizeLayout(model.homeLayout);
   const visible = order.filter(id => !hidden.includes(id));
-  const parts = {...slots, alerts: () => alertsLink(model), runs: () => runsLink(model)};
+  const board = visible.includes('alerts') ? buildAlerts(model) : null;
+  const parts = {...slots, alerts: () => alertsLink(model,board), runs: () => runsLink(model)};
   const content = id => typeof parts[id] === 'function' ? parts[id]() : parts[id];
   const pair = { brief: 'agenda', agenda: 'brief', alerts: 'runs', runs: 'alerts' };
   const blocks = [];
@@ -79,6 +102,11 @@ export function composeHome(model, slots) {
     const group = ['agenda','brief'].includes(id) ? 'desk-highlights'
       : ['alerts','runs'].includes(id) ? 'studio-status-row' : 'studio-block';
     blocks.push(`<div class="${group}${paired ? ' studio-pair' : ' studio-solo'}" data-first="${id}">${html}</div>`);
+  }
+  if (board) {
+    const at = visible.indexOf('alerts');
+    const target = blocks.findIndex(block => block.includes('data-module="alerts"'));
+    if (at >= 0) blocks.splice(target + 1, 0, reminderStrip(model,board));
   }
   return blocks.join('');
 }

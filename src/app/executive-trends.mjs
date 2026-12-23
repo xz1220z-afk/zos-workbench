@@ -1,6 +1,6 @@
-import { METRIC_CATALOG } from './targets.mjs?v=2.14.0';
-import { latestWanjiaSnapshot } from './wanjia-ops-center.mjs?v=2.14.0';
-import { beijingDay, rowsOf, shiftDay, isWork } from './executive-facts.mjs?v=2.14.0';
+import { METRIC_CATALOG } from './targets.mjs?v=2.15.0';
+import { latestWanjiaSnapshot } from './wanjia-ops-center.mjs?v=2.15.0';
+import { beijingDay, rowsOf, shiftDay, isWork } from './executive-facts.mjs?v=2.15.0';
 
 // Capture dates are observation dates, not the underlying transaction dates.
 // These charts deliberately do not sum snapshots or mix in a later ERP batch.
@@ -58,7 +58,7 @@ export function buildTrend({today,period='day',metric,rows}={}) {
   const meta=TREND_KEYS.includes(metric)?TREND_CATALOG[metric]:null;
   const end=meta?.priorDay && today && beijingDay(today)===today?shiftDay(today,-1):today;
   const points=trendWindow(end,period);
-  const daily=new Map();
+  const daily=new Map(),versions=new Map();
   let suppressed=0;
   for (const r of rowsOf(rows)) {
     if (!meta || r.source!==meta.source || r.metric_key!==metric) continue;
@@ -66,6 +66,7 @@ export function buildTrend({today,period='day',metric,rows}={}) {
     if (!capture || capture!==r.captured_on || capture>today) continue;
     if (meta.priorDay && r.contract_version!=='matched-d1.v1') continue;
     const day=meta.priorDay?shiftDay(capture,-1):capture;
+    versions.set(day,typeof r.contract_version==='string'?r.contract_version.trim():'');
     const input=r.metric_value;
     const amount=typeof input==='string' && /^-?\d{1,14}(?:\.\d{1,9})?$/.test(input)?Number(input):input;
     // v1.3 had no per-project receipt proof and could cache an empty
@@ -84,20 +85,44 @@ export function buildTrend({today,period='day',metric,rows}={}) {
     p.count++;
     if (!p.date || day>p.date) {p.date=day;p.value=value;p.captured=meta.priorDay?shiftDay(day,1):day;}
   }
+  for (const point of points) {
+    if (point.date) {
+      point.version=versions.get(point.date);
+      point.comparisons=compareObservation(point,metric,daily,versions);
+    }
+  }
   const last=points.at(-1), prior=points.at(-2);
-  const change=last?.value!=null && prior?.value!=null && metric!=='lingli.received'
+  const change=last?.value!=null && prior?.value!=null && prior.version===last.version && metric!=='lingli.received'
     ? Math.round((last.value-prior.value)*100)/100 : null;
   return {points,change,meta,period,metric,suppressed,available:points.filter(p=>p.value!=null).length};
 }
 
+// Compare observations, never totals. No substitute dates, including leap day.
+function compareObservation(point,metric,daily,versions) {
+  const {date,value,version}=point;
+  const lastYear=String(Number(date.slice(0,4))-1)+date.slice(4);
+  const dates=[['前一日',shiftDay(date,-1)],['上周同日',shiftDay(date,-7)]];
+  if (beijingDay(lastYear)===lastYear && daily.get(lastYear)!=null) dates.push(['去年同日',lastYear]);
+  return dates.map(([label,baseline])=>{
+    const previous=daily.get(baseline);
+    const missing=reason=>({label,baseline,reason,delta:null,percent:null});
+    if (metric==='lingli.received') return missing('月内累计，缺少同口径入账明细');
+    if (previous==null) return missing('缺少有效快照');
+    if (!version || version!==versions.get(baseline)) return missing('统计口径不一致或未标明');
+    const delta=Math.round((value-previous)*100)/100;
+    return {label,baseline,previous,delta,percent:previous>0?Math.round(delta/previous*1000)/10:null};
+  });
+}
+
 export async function readTrend({base,owner,anonKey,token,today,metric,request}) {
   const end=TREND_KEYS.includes(metric) && TREND_CATALOG[metric].priorDay && today && beijingDay(today)===today?shiftDay(today,-1):today;
-  const since=trendWindow(end,'month')[0]?.start;
+  const first=trendWindow(end,'month')[0]?.start;
+  const since=first && shiftDay(first,-366);
   if (!owner || !token || !anonKey || !since || !TREND_KEYS.includes(metric)) throw new Error('trend_unavailable');
   const url=new URL('/rest/v1/zos_business_snapshots',base);
   url.search=new URLSearchParams({
     select:'source,metric_key,metric_value,captured_on,contract_version',user_id:'eq.'+owner,metric_key:'eq.'+metric,
-    source:'eq.'+TREND_CATALOG[metric].source,captured_on:'gte.'+since,order:'captured_on.desc',limit:'190',
+    source:'eq.'+TREND_CATALOG[metric].source,captured_on:'gte.'+since,order:'captured_on.desc',limit:'560',
   });
   url.searchParams.append('captured_on','lte.'+today);
   const rows=await request(url,{method:'GET',headers:{apikey:anonKey,Authorization:'Bearer '+token},cache:'no-store'});

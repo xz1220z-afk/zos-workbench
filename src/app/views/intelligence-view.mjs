@@ -1,6 +1,6 @@
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.14.0';
-import { sixSections, digestHeadline, latestFeishuCapture } from '../industry-digest.mjs?v=2.14.0';
-import { inIntelligenceWindow } from '../intelligence-center.mjs?v=2.14.0';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.15.0';
+import { sixSections, digestHeadline, latestFeishuCapture } from '../industry-digest.mjs?v=2.15.0';
+import { inIntelligenceWindow } from '../intelligence-center.mjs?v=2.15.0';
 
 const COMPANY_LABELS = { wanjia: '万嘉', huahuo: '花火', lingli: '玲丽', ceo: 'CEO' };
 const SOURCE_LABELS = {

@@ -272,3 +272,27 @@ export function liveSummary(snapshot) {
   summary.history.sort((a,b)=>b.lastAt-a.lastAt);
   return summary;
 }
+
+// The relay retains one result per automation. Never expand the latest
+// snapshot into a history of runs, including when its heartbeat is current.
+export function resultPeriods(records, now) {
+  return [1,7].map(days => {
+    const selected = records.filter(record => clock(record.at) && clock(now)
+      && record.at <= now && now-record.at < days * 86400000
+      && ['completed','failed','delivery_failed'].includes(record.result));
+    const completed = selected.filter(r => r.result === 'completed').length;
+    const delivery = selected.filter(r => r.result === 'delivery_failed').length;
+    const failed = selected.length - completed - delivery;
+    const durations = selected.map(r => r.durationMs).filter(n => count(n) != null);
+    return {label:days===1?'近 24 小时':'近 7 天', total:selected.length, completed, failed, delivery,
+      durationCount:durations.length, meanMs:durations.length ? Math.round(durations.reduce((a,b)=>a+b,0)/durations.length) : null};
+  });
+}
+
+export function liveEvidence(items, now) {
+  const jobs = items.filter(item => !item.turn);
+  const next = jobs.filter(job => job.status === 'scheduled' && clock(job.nextAt) && job.nextAt > now)
+    .sort((a,b) => a.nextAt-b.nextAt)[0];
+  const results = jobs.map(job => ({result:job.lastResult,at:job.lastAt}));
+  return {next, periods:resultPeriods(results,now)};
+}

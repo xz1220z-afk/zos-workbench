@@ -1,5 +1,5 @@
-import { REMOTE_MESSAGES, safeLabel } from './live-monitor.mjs?v=2.14.0';
-import { escapeHtml } from './views/view-utils.mjs?v=2.14.0';
+import { REMOTE_MESSAGES, safeLabel, liveEvidence } from './live-monitor.mjs?v=2.15.0';
+import { escapeHtml } from './views/view-utils.mjs?v=2.15.0';
 
 const PROVIDERS = { codex: 'Codex', hermes: 'Hermes' };
 const STATES = {
@@ -172,6 +172,16 @@ function renderRows(rows, expanded, target) {
     ? `<details class="live-more"${open ? ' open' : ''}><summary>其余 ${rest.length} 条记录</summary>${rest.map(liveRow).join('')}</details>` : '');
 }
 
+function renderEvidence(items, now, complete) {
+  const {next,periods} = liveEvidence(items,now);
+  return `<details class="z15-evidence"><summary>自动化成果 · ${next ? '最近排期 '+clock.format(next.nextAt).slice(5,16) : '下次时间待核验'}</summary>
+    <div class="z15-periods">${periods.map(p=>`<article class="z15-period"><strong>${p.label}</strong>
+      <p>${p.total ? '完成 '+p.completed+' · 执行失败 '+p.failed+' · 投递失败 '+p.delivery : '暂无带时间的执行结果'}</p>
+      <small>${p.total ? p.total+' 项任务有结果' : '心跳和调度不算成果'}</small></article>`).join('')}</div>
+    ${next ? `<p class="z15-note">${time('下次计划',next.nextAt)} · ${PROVIDERS[next.provider]} · ${escapeHtml(next.label)}</p>` : ''}
+    <p class="z15-note">${complete?'':'仅含已读取来源。'}每项自动化仅保留最近一次结果，无法核算完整成功率和耗时。</p></details>`;
+}
+
 export function renderLivePanel(model = {}) {
   const snapshot = model.liveStatus;
   if (!snapshot) return '';
@@ -226,6 +236,7 @@ export function renderLivePanel(model = {}) {
     ${rows.length && Object.hasOwn(hints,filter) ? `<p class="live-hint">${hints[filter]}</p>` : ''}
     ${['paused','recurring','expired'].includes(filter) ? pauseBreakdown(rows) : ''}
     ${rows.length ? renderRows(rows, model.liveExpanded, model.liveTarget) : `<p class="live-empty">${empty}</p>`}
+    ${readable && filter === 'all' ? renderEvidence(items,snapshot.fetchedAt,complete) : ''}
     ${readable ? `<footer>Codex 会话按近 5 分钟活动统计，心跳回报只说明已返回通知决定。Hermes 网关活动可能包含定时任务。历史异常与当前失败分开统计。</footer>` : ''}
   </section>`;
 }

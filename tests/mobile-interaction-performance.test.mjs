@@ -131,7 +131,8 @@ test('runtime scroll memory restores different positions for different pages', (
   assert.ok(executable.includes('restorePageScroll'), 'the navigation scroll contract must be present');
   const content = { scrollTop: 0 };
   const document = { getElementById: () => content, scrollingElement: { scrollTop: 0 } };
-  const scroll = new Function('document', 'requestAnimationFrame', executable + '\nreturn { rememberPageScroll, restorePageScroll };')(document, (callback) => callback());
+  let repaints = 0;
+  const scroll = new Function('document', 'requestAnimationFrame', 'refreshListNavigation', executable + '\nreturn { rememberPageScroll, restorePageScroll };')(document, (callback) => callback(), () => repaints++);
 
   content.scrollTop = 324;
   scroll.rememberPageScroll('dashboard');
@@ -142,6 +143,7 @@ test('runtime scroll memory restores different positions for different pages', (
   assert.equal(content.scrollTop, 324);
   scroll.restorePageScroll('intelligence');
   assert.equal(content.scrollTop, 68);
+  assert.equal(repaints, 2);
 });
 
 test('AI, Agent and intelligence actions expose busy state only during their local async work', () => {

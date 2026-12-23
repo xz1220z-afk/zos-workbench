@@ -1,7 +1,7 @@
-import { partitionDecisions } from './decision-center.mjs?v=2.14.0';
-import { DECISION_SOURCES, homeSourcesUnverified } from './homepage-presence.mjs?v=2.14.0';
-import { overdueDeadline } from './views/task-view.mjs?v=2.14.0';
-import { humanText } from './value-utils.mjs?v=2.14.0';
+import { partitionDecisions } from './decision-center.mjs?v=2.15.0';
+import { DECISION_SOURCES, homeSourcesUnverified } from './homepage-presence.mjs?v=2.15.0';
+import { overdueDeadline } from './views/task-view.mjs?v=2.15.0';
+import { humanText } from './value-utils.mjs?v=2.15.0';
 
 const DAY = 86400000;
 const REFRESH_TTL = 30 * 60000;

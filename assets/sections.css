@@ -884,3 +884,28 @@
     scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom));
   }
 }
+
+/* Long lists reuse the header rather than floating over the final row. */
+#listJump:not([hidden]) { display:flex; align-items:center; gap:4px }
+#listJump button {
+  min-width:52px; min-height:44px; padding:0 8px; border:1px solid var(--cc-border);
+  border-radius:14px; background:var(--section-lift); color:var(--cc-text);
+  font:inherit; font-size:14px; cursor:pointer; white-space:nowrap; touch-action:manipulation;
+}
+#listJump button:active { background:var(--cc-border) }
+#listJump button:focus-visible { outline:2px solid currentColor; outline-offset:1px }
+body.zos-command > .toast {
+  width:max-content; max-width:calc(100vw - 36px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  overflow-wrap:anywhere; text-align:center; line-height:1.5; pointer-events:none;
+}
+@media (max-width:767px) {
+  #listJump:not([hidden]) ~ .topbar-clock { display:none }
+  body.zos-command > .toast { bottom:calc(84px + max(10px,env(safe-area-inset-bottom))) }
+  body.zos-command .page .decision-undo-toast { bottom:calc(84px + max(10px,env(safe-area-inset-bottom))) }
+  body.zos-command #content { scroll-padding-block:8px 16px }
+  body.zos-command .page .filter-tab { min-height:44px; touch-action:manipulation }
+}
+@media (display-mode:standalone) and (max-width:767px) {
+  body.zos-command .main { height:100dvh; min-height:0 }
+  body.zos-command #content { overscroll-behavior-y:contain }
+}

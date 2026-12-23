@@ -1,4 +1,4 @@
-import { evidenceSummary } from './source-evidence.mjs?v=2.14.0';
+import { evidenceSummary } from './source-evidence.mjs?v=2.15.0';
 export const METRIC_CATALOG = Object.freeze({
   'wanjia.paymentGmv': { source: 'wanjia', field: 'paymentGmv', label: '支付 GMV', unit: 'currency' },
   'wanjia.redeemedGmv': { source: 'wanjia', field: 'redeemedGmv', label: '核销 GMV', unit: 'currency' },

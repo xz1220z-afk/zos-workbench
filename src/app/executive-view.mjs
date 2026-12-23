@@ -1,11 +1,11 @@
-import { escapeHtml as esc } from './views/view-utils.mjs?v=2.14.0';
-import { formatCurrency, formatBeijingReadTime, humanText } from './value-utils.mjs?v=2.14.0';
-import { studioIcon as icon } from './studio-layout.mjs?v=2.14.0';
-import { COMPANIES, companyRows, activityWatch, deliveryWatch, companyBatch, beijingDay, operatingFigures, companyMeasure } from './executive-facts.mjs?v=2.14.0';
-import { analysisRequest, executiveSummary, analyzeOperating } from './executive-report.mjs?v=2.14.0';
-import { TREND_KEYS, TREND_CATALOG, buildTrend } from './executive-trends.mjs?v=2.14.0';
-import { buildRunBoard } from './studio-runs.mjs?v=2.14.0';
-import { providerInfo } from './live-panel.mjs?v=2.14.0';
+import { escapeHtml as esc } from './views/view-utils.mjs?v=2.15.0';
+import { formatCurrency, formatBeijingReadTime, humanText } from './value-utils.mjs?v=2.15.0';
+import { studioIcon as icon } from './studio-layout.mjs?v=2.15.0';
+import { COMPANIES, companyRows, activityWatch, deliveryWatch, companyBatch, beijingDay, operatingFigures, companyMeasure } from './executive-facts.mjs?v=2.15.0';
+import { analysisRequest, executiveSummary, analyzeOperating } from './executive-report.mjs?v=2.15.0';
+import { TREND_KEYS, TREND_CATALOG, buildTrend } from './executive-trends.mjs?v=2.15.0';
+import { buildRunBoard } from './studio-runs.mjs?v=2.15.0';
+import { providerInfo } from './live-panel.mjs?v=2.15.0';
 
 export const PANES=Object.freeze({report:'每日简报',analysis:'经营分析',history:'历史趋势',people:'Agent 管理'});
 const formatTime=value=>formatBeijingReadTime(Number.isSafeInteger(value) && value>0 && value<8640000000000000?new Date(value).toISOString():value).replace('（北京时间）','');
@@ -58,7 +58,8 @@ function renderAnalysis(model,state) {
   return `<p class="exec-intro">按已核验数据计算。点公司名称可核对口径与来源。</p>
     ${analyzeOperating(model,r).map(f=>`<section class="exec-evidence">
       ${row(f.name,`${f.label} · ${f.date || '日期待核验'}`,`data-exec-company="${f.key}"`,amount(f.value))}
-      <p>${esc(f.fact)}</p><p class="exec-advice">${esc(f.advice)}</p></section>`).join('')}
+      <p>${esc(f.fact)}</p><p class="exec-advice">${esc(f.advice)}</p>
+      <button type="button" class="exec-link" data-exec-trend="${f.comparisonMetric}">${esc(TREND_CATALOG[f.comparisonMetric].label)} · 查看同期对比${next}</button></section>`).join('')}
     <section class="exec-ai">${heading('AI 经营建议','按需生成')}
       ${ready?quiet('点击后仅将日期、汇总金额与数量交给 ZOS AI 分析。不附客户姓名、订单原文或知识库内容。')
         :quiet(request?'AI 服务尚未连接，以上为本地规则分析。':'暂无可核验的经营指标，请先检查来源。')}
@@ -122,9 +123,17 @@ function renderTrend(model,state) {
     return `<button type="button" data-exec-point="${p.start}" aria-label="${title}" title="${title}" aria-pressed="${point===p}" data-empty="${p.value==null}" data-negative="${p.value<0}"><span><i style="height:${h}%"></i></span><small>${p.label}</small></button>`;
   }).join('');
   const previous=points[points.indexOf(point)-1];
-  const difference=point?.value!=null && previous?.value!=null && metric!=='lingli.received'
+  const difference=point?.value!=null && previous?.value!=null && point.version===previous.version && metric!=='lingli.received'
     ?Math.round((point.value-previous.value)*100)/100:null;
   const delta=difference==null?'':`${point.label}较${previous.label}，末次观察相差 ${difference>0?'+':''}${fmt(difference)}`;
+  const comparison=point?.comparisons?.length ? `<div class="z15-comparison">
+    <strong>${point.date} · 同期对比</strong>
+    ${point.comparisons.map(c=>{
+      const rate=c.percent==null?'基数不为正，未计算增幅':(c.percent>0?'+':'')+c.percent+'%';
+      const detail=c.reason || `${fmt(c.previous)} · ${c.delta>0?'+':''}${fmt(c.delta)}（${rate}）`;
+      return `<p>${c.label} ${c.baseline} · ${esc(detail)}</p>`;
+    }).join('')}
+    ${company==='wanjia'?quiet('比较各批汇总，匹配商户范围可能变化。'):''}</div>`:'';
   const unavailable=state.trendState==='error';
   return `<div class="exec-tools"><select data-exec-metric aria-label="趋势指标">${options}</select>
     <div class="exec-segment" role="group" aria-label="趋势时间范围">${Object.entries(periodNames).map(([k,label])=>
@@ -136,7 +145,7 @@ function renderTrend(model,state) {
         <strong>${point?fmt(point.value):'尚无快照'}</strong><small>${pointNote}</small></div>
         <div class="exec-bars" role="group" aria-label="各期末次观察值">${bars}</div>
         ${point?quiet(`${point.start} 至 ${point.end} · ${point.count} 天有记录${point.partial?' · 本期未完':''}`):''}
-        ${delta?quiet(delta):''}</section>
+        ${delta && period!=='day'?quiet(delta):''}${comparison}</section>
         <details class="exec-table"><summary>逐期核对 · ${trend.available} / ${points.length} 期有记录</summary>
           <table><thead><tr><th>起始日</th><th>${priorDay?'末次业务日':'末次观察'}</th><th>观察值</th></tr></thead><tbody>${points.map(p=>`<tr><td>${p.start}</td><td>${p.date || '—'}</td><td>${fmt(p.value)}</td></tr>`).join('')}</tbody></table></details>`}
     ${trend.suppressed?quiet(`旧版有 ${trend.suppressed} 条观察缺少核算依据，已从图中排除。`):''}

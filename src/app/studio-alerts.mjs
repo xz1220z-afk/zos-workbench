@@ -1,10 +1,10 @@
-import { liveSummary } from './live-monitor.mjs?v=2.14.0';
-import { operatingRisks, activityWatch, deliveryWatch } from './executive-facts.mjs?v=2.14.0';
-import { formatBeijingReadTime } from './value-utils.mjs?v=2.14.0';
-import { homeAppearsOffline } from './homepage-presence.mjs?v=2.14.0';
-import { escapeHtml } from './views/view-utils.mjs?v=2.14.0';
-import { overdueDeadline } from './views/task-view.mjs?v=2.14.0';
-import { buildRunBoard } from './studio-runs.mjs?v=2.14.0';
+import { liveSummary } from './live-monitor.mjs?v=2.15.0';
+import { operatingRisks, activityWatch, deliveryWatch } from './executive-facts.mjs?v=2.15.0';
+import { formatBeijingReadTime } from './value-utils.mjs?v=2.15.0';
+import { homeAppearsOffline } from './homepage-presence.mjs?v=2.15.0';
+import { escapeHtml } from './views/view-utils.mjs?v=2.15.0';
+import { overdueDeadline } from './views/task-view.mjs?v=2.15.0';
+import { buildRunBoard } from './studio-runs.mjs?v=2.15.0';
 
 const CATEGORIES = { all: '全部', business:'经营', data: '来源', tasks: '逾期', automation: '自动化', sync: '同步' };
 const SEVERITY = { critical: '优先处理', warning: '需关注', waiting: '待核验' };
@@ -323,6 +323,53 @@ function liveNotes(model, result, active) {
     </div>`;
 }
 
+// Local receipt history contains only end time and outcome, never the business payload.
+export function refreshReceipts(storage, owner, now, status) {
+  const key = 'zos_refresh_receipts_v1:' + owner;
+  const t = instant(now);
+  if (!owner || !t) return [];
+  let log;
+  try { log = JSON.parse(storage?.getItem?.(key) || '[]'); } catch { log = []; }
+  const valid = at => Number.isSafeInteger(at) && at <= t && at > t - 604800000;
+  const entries = new Map();
+  if (Array.isArray(log)) for (const row of log) {
+    if (Array.isArray(row) && valid(row[0]) && typeof row[1] === 'boolean') entries.set(row[0],row[1]);
+  }
+  const end = instant(status?.lastCompletedAt), start = instant(status?.lastAttemptAt);
+  if (valid(end) && start > 0 && end >= start && ['idle','partial','offline'].includes(status?.phase)
+      && (rows(status.failed).length || rows(status.succeeded).length)) {
+    entries.set(end, status.phase === 'idle' && !rows(status.failed).length);
+  }
+  const saved = [...entries].sort((a,b)=>a[0]-b[0]).slice(-2500);
+  if (status && end) try { storage?.setItem?.(key,JSON.stringify(saved)); } catch { /* storage unavailable */ }
+  return saved;
+}
+
+function syncHealth(auto,now,history=[]) {
+  const periods = [1,7].map(days=>{
+    const sample = history.filter(([at])=>at<=now && at>now-days*86400000);
+    const complete = sample.filter(([,ok])=>ok).length;
+    return `<article class="z15-period"><strong>${days===1?'近 24 小时':'近 7 天'}</strong><p>${sample.length ? '完整读取 '+complete+' / '+sample.length+' 轮' : '暂无本机记录'}</p></article>`;
+  }).join('');
+  const started = instant(auto.lastAttemptAt);
+  const finished = instant(auto.lastCompletedAt);
+  const actual = started > 0 && finished >= started && finished <= now && finished <= 8640000000000000
+    && ['partial','idle','stale'].includes(auto.phase);
+  const sourceKeys = names => new Set(names.filter(key => Object.hasOwn(SOURCES,key) && key !== 'all'));
+  const failed = sourceKeys(rows(auto.failed).map(entry => entry.source));
+  const done = sourceKeys(rows(auto.succeeded));
+  failed.forEach(key => done.delete(key));
+  const total = done.size+failed.size;
+  const stats = actual && total && !rows(auto.failed).some(entry => entry.source==='all')
+    ? '本轮读取 '+done.size+' / '+total+' 成功' : auto.phase==='refreshing'?'正在刷新':'本轮结果待核验';
+  const elapsed = actual ? '本轮耗时 '+((finished-started)/1000).toFixed(1)+' 秒' : '本轮耗时待核验';
+  const next = instant(auto.nextRefreshAt);
+  return `<div class="z15-sync-health"><strong>同步健康 · ${stats}</strong>
+    <p>${actual ? '结束 '+shortTime(finished)+' · ' : ''}${elapsed}</p>
+    <small>${now && next>now && next<=8640000000000000 ? '下次刷新 '+shortTime(next) : '下次时间待核验'}</small>
+    <details class="z15-evidence"><summary>本机刷新历史</summary><div class="z15-periods">${periods}</div><small>仅统计本浏览器已记录的自动刷新，最多保留最近 7 天的 2,500 轮。完整读取不代表业务数据已更新。</small></details></div>`;
+}
+
 function syncProgress(model, active, result) {
   if (!['all','data','sync'].includes(active)) return '';
   const now = instant(model.runNow);
@@ -359,6 +406,7 @@ function syncProgress(model, active, result) {
     proof.fileVerified === true && wj.state === '已读取';
   return `<details class="sync-chain"${active === 'all' ? '' : ' open'}>
     <summary>业务同步 · 万嘉 ${complete ? '同批次已核验' : '同批次待核验'}</summary>
+    ${syncHealth(auto,now,model.refreshHistory)}
     <div class="sync-grid">
       ${evidence('林客导出',proof.scopeVerified === true,'万嘉 · 核对主体和日期')}
       ${evidence('截图留证',proof.screenIndex === true,'采集端 · 核对截图')}

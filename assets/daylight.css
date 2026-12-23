@@ -218,3 +218,60 @@ body.zos-command :is(.page,dialog,.mobile-ai-sheet) :is(input:not([type=checkbox
   body.zos-command :is(.page,dialog,.desk-popover) :is(input:not([type=checkbox],[type=radio]),select,textarea) {font-size:16px}
   body.zos-command #bottomNav .bottom-nav-item {touch-action:manipulation}
 }
+
+/* 2.15.0 · quiet surfaces, consistent numeric alignment and visible controls */
+body.zos-command {
+  --z15-ink:var(--cc-text);--z15-soft:var(--cc-text-muted);
+  --z15-panel:linear-gradient(125deg,rgba(26,41,62,.98),rgba(15,26,43,.98));
+  --z15-line:var(--ex-hair);--z15-signal:#efc987;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+html[data-scheme=light] body.zos-command {
+  --z15-panel:linear-gradient(125deg,#fff,#f7f9fd);--z15-signal:#84551c;
+}
+html body.zos-command #page-dashboard :is(.company-overview,.desk-highlights,.studio-status-row) {
+  background:var(--z15-panel);backdrop-filter:none;-webkit-backdrop-filter:none;
+  box-shadow:inset 0 1px 0 var(--ex-hair),0 6px 22px #0a183009;border:1px solid var(--z15-line)
+}
+#page-dashboard .company-overview button[data-exec-company]>strong,
+.zos-command :is(.z15-comparison,.z15-period,.z15-sync-health,.z15-followup,.z15-reminders) {
+  font-variant-numeric:tabular-nums;
+}
+body.zos-command :is(.z15-reminders,.z15-more,.z15-evidence,.z15-period,.z15-sync-health,.z15-comparison,.z15-followup,.z15-next) {
+  min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.55;color:var(--z15-ink)
+}
+body.zos-command :is(.z15-period,.z15-sync-health,.z15-comparison,.z15-followup,.z15-evidence,.z15-more) {
+  border-radius:16px;border:1px solid var(--z15-line);background:var(--ex-soft);padding:14px 16px;margin:12px 0
+}
+.zos-command :is(.z15-reminders,.z15-evidence,.z15-more)>summary,
+.zos-command .z15-reminders details>summary {
+  display:flex;align-items:center;gap:10px;cursor:pointer;min-height:46px;font-size:15px;font-weight:550;list-style:none;
+}
+.zos-command :is(.z15-reminders,.z15-evidence,.z15-more) summary::-webkit-details-marker {display:none}
+.zos-command :is(.z15-evidence,.z15-more)>summary:after,
+.zos-command .z15-reminders details>summary:after {content:"";margin-left:auto;border:solid currentColor;border-width:0 1.5px 1.5px 0;width:7px;height:7px;transform:rotate(45deg);margin-right:5px}
+.zos-command :is(.z15-evidence,.z15-more)[open]>summary:after,
+.zos-command .z15-reminders details[open]>summary:after {transform:rotate(225deg)}
+body.zos-command .z15-reminders:empty {display:none}
+body.zos-command #page-dashboard .z15-reminders {margin:-8px 0 10px;padding-inline:6px}
+.z15-reminders summary small,.z15-reminders button b,.z15-comparison strong {color:var(--z15-signal);font-weight:550;font-size:14px}
+.z15-reminders button {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;width:100%;min-height:48px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;border:0;border-top:1px solid var(--z15-line);padding:8px 0}
+.z15-reminders button:hover {background:var(--ex-soft)}
+.z15-reminders button i {font-style:normal;font-size:18px}
+.z15-digest {border-top:1px solid var(--z15-line);padding-block:12px}
+.z15-digest p {white-space:pre-line}
+.z15-periods,.z15-followup {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.z15-followup {grid-template-columns:repeat(3,minmax(0,1fr))}
+.z15-followup dt,.z15-note,.z15-period small,.z15-sync-health small {color:var(--z15-soft);font-size:13px}
+.z15-followup dd,.z15-period p,.z15-comparison p,.z15-sync-health p,.z15-digest p {margin:5px 0}
+.z15-next {border-inline-start:3px solid var(--z15-signal);padding-inline-start:12px}
+@media(max-width:680px){
+  body.zos-command :is(.z15-periods,.z15-followup) {grid-template-columns:minmax(0,1fr);gap:6px}
+  body.zos-command :is(.z15-period,.z15-followup,.z15-comparison,.z15-evidence,.z15-more){padding:8px 12px;margin:8px 0}
+  #page-dashboard .z15-followup div {min-width:0}
+  #page-dashboard .studio-status-row.studio-pair .studio-status small {display:none}
+  #page-dashboard .studio-status-row.studio-pair .studio-status strong {white-space:normal;overflow-wrap:anywhere}
+  #page-dashboard .z15-reminders summary small {font-size:13px}
+  #page-dashboard .desk-highlights .desk-quiet {min-height:auto}
+  #page-dashboard .desk-head .exec-actions button {min-height:48px}
+}

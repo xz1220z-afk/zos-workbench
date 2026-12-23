@@ -1,12 +1,12 @@
-import { digestHeadline } from '../industry-digest.mjs?v=2.14.0';
-import { composeHome } from '../studio-home.mjs?v=2.14.0';
-import { buildRunBoard } from '../studio-runs.mjs?v=2.14.0';
-import { deskHeader, highlightModules, renderCompanyOverviewHtml } from './dashboard-view.mjs?v=2.14.0';
-import { buildWorkHomepagePresence, DECISION_SOURCES, homeDataUnverified, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.14.0';
-import { escapeHtml } from './view-utils.mjs?v=2.14.0';
-import { partitionDecisions } from '../decision-center.mjs?v=2.14.0';
-import { todayWorkEvents } from '../calendar-center.mjs?v=2.14.0';
-import { buildMobileDashboard } from '../mobile-dashboard.mjs?v=2.14.0';
+import { digestHeadline } from '../industry-digest.mjs?v=2.15.0';
+import { composeHome } from '../studio-home.mjs?v=2.15.0';
+import { buildRunBoard } from '../studio-runs.mjs?v=2.15.0';
+import { deskHeader, highlightModules, renderCompanyOverviewHtml } from './dashboard-view.mjs?v=2.15.0';
+import { buildWorkHomepagePresence, DECISION_SOURCES, homeDataUnverified, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.15.0';
+import { escapeHtml } from './view-utils.mjs?v=2.15.0';
+import { partitionDecisions } from '../decision-center.mjs?v=2.15.0';
+import { todayWorkEvents } from '../calendar-center.mjs?v=2.15.0';
+import { buildMobileDashboard } from '../mobile-dashboard.mjs?v=2.15.0';
 
 function count(items) { return Array.isArray(items) ? items.length : 0; }
 
@@ -53,7 +53,7 @@ export function render(container, viewModel = {}) {
   for (const [key, state] of [['running','active'], ['completed','completed'], ['failed','failed']]) {
     metrics[key] = board.known ? (board[state] || (board.unknown ? null : 0)) : metrics.total === 0 ? 0 : null;
   }
-  const insights = `<div data-module="insights">
+  const insights = `<div data-module="insights"><details class="z15-more" id="z15-more"><summary>情报与工作概览</summary>
     ${renderMobileSections(mobile.sections.filter(s => s.id === 'intelligence'), unverified, viewModel)}
     <details id="mobile-decisions" class="mobile-ceo-summary" aria-description="CEO ACTION COCKPIT">
       <summary>待我决策 <strong>${decisionsUnverified ? '待决策数量待核验' : `${count(decisions)} 项需要确认`}</strong></summary>
@@ -62,7 +62,7 @@ export function render(container, viewModel = {}) {
     </details>
     ${viewModel.liveStatus && !board.known ? '' : `<details id="mobile-runs" class="mobile-ceo-summary"><summary>岗位与记录概览</summary>
     <section class="mobile-agent-metrics" aria-label="Agent 运行状态">${Object.entries(metrics).map(([key, value]) => `<article data-agent-metric="${key}" data-verified="${value !== null}"><strong>${value ?? '待核验'}</strong><span>${METRIC_LABELS[key]}</span></article>`).join('')}</section>
-</details>`}</div>`;
+</details>`}</details></div>`;
   container.innerHTML = `${deskHeader(viewModel, headline)}<div id="mobile-today">
     ${composeHome(viewModel, {...highlights, companies, insights})}</div>`;
   for (const row of container.querySelectorAll?.('details[id], [data-focus-key]') || []) {

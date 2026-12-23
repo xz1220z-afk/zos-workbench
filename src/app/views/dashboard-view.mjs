@@ -1,15 +1,15 @@
-import { digestHeadline } from '../industry-digest.mjs?v=2.14.0';
-import { buildMorningBrief } from '../studio-brief.mjs?v=2.14.0';
-import { composeHome, layoutButton } from '../studio-home.mjs?v=2.14.0';
-import { studioIcon } from '../studio-layout.mjs?v=2.14.0';
-import { operatingFigures, companyMeasure } from '../executive-facts.mjs?v=2.14.0';
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.14.0';
-import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.14.0';
-import { partitionDecisions } from '../decision-center.mjs?v=2.14.0';
-import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.14.0';
-import { executiveActions } from '../executive-view.mjs?v=2.14.0';
-import { todayWorkEvents } from '../calendar-center.mjs?v=2.14.0';
-import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.14.0';
+import { digestHeadline } from '../industry-digest.mjs?v=2.15.0';
+import { buildMorningBrief } from '../studio-brief.mjs?v=2.15.0';
+import { composeHome, layoutButton } from '../studio-home.mjs?v=2.15.0';
+import { studioIcon } from '../studio-layout.mjs?v=2.15.0';
+import { operatingFigures, companyMeasure } from '../executive-facts.mjs?v=2.15.0';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.15.0';
+import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.15.0';
+import { partitionDecisions } from '../decision-center.mjs?v=2.15.0';
+import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.15.0';
+import { executiveActions } from '../executive-view.mjs?v=2.15.0';
+import { todayWorkEvents } from '../calendar-center.mjs?v=2.15.0';
+import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.15.0';
 
 export { VIEW_STATES };
 
@@ -257,7 +257,7 @@ export function render(container, viewModel = {}) {
   const healthCount = health.length && !outdated ? `${synced}/${health.length}` : '待核验';
   const commandOpen = container.querySelector?.('.desk-command')?.open;
   const expanded = [...(container.querySelectorAll?.('.desk-item[open]') || [])].map(row => row.dataset.focusKey);
-  const retained = ['.read-summary.by-company', '.desk-metrics', '.desk-more', '.v15-sync-disclosure', '.v14-quick-menu'].filter(key => container.querySelector?.(key)?.open);
+  const retained = ['.z15-reminders details', '.read-summary.by-company', '.desk-metrics', '.desk-more', '.v15-sync-disclosure', '.v14-quick-menu'].filter(key => container.querySelector?.(key)?.open);
   const highlights = highlightModules(viewModel, activeDecisions, agenda, calendarUnverified);
   const companies = `<section class="desk-business" data-module="companies" aria-label="公司经营"><h2>公司经营</h2><div class="company-overview">${renderCompanyOverviewHtml(viewModel)}</div></section>`;
   const insights = `<div data-module="insights">

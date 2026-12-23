@@ -1,14 +1,14 @@
-import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.14.0';
-import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.14.0';
-import { pageIdFromHash, bindLayerNavigation } from './app/router.mjs?v=2.14.0';
-import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.14.0';
-import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.14.0';
-import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.14.0';
+import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.15.0';
+import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.15.0';
+import { pageIdFromHash, bindLayerNavigation, bindListNavigation } from './app/router.mjs?v=2.15.0';
+import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.15.0';
+import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.15.0';
+import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.15.0';
 
-import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.14.0';
-import { dateKey } from './app/calendar-range.mjs?v=2.14.0';
-import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.14.0';
-import { createSupabaseTransport } from './supabase-transport.mjs?v=2.14.0';
+import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.15.0';
+import { dateKey } from './app/calendar-range.mjs?v=2.15.0';
+import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.15.0';
+import { createSupabaseTransport } from './supabase-transport.mjs?v=2.15.0';
 
   function syncRequired(value, name) {
     if (!value) throw new Error(`${name} is required`);
@@ -100,7 +100,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.14.0';
 (function() {
   'use strict';
 
-  const APP_VERSION = '2.14.0';
+  const APP_VERSION = '2.15.0';
   const PUBLIC_APP_URL = new URL('.', window.location.href).href;
   const APP_RELEASE_DATE = '2026-12-17';
 
@@ -187,9 +187,12 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.14.0';
   function toast(msg) {
     const el = document.createElement('div');
     el.className = 'toast';
+    el.setAttribute('role', 'status');
+    document.querySelector('body > .toast[data-workbench-feedback]')?.remove();
+    el.dataset.workbenchFeedback = 'true';
     el.textContent = msg;
     document.body.appendChild(el);
-    setTimeout(() => el.remove(), 2000);
+    setTimeout(() => el.remove(), 3200);
   }
 
   // ==================== MODAL ====================
@@ -2172,6 +2175,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.14.0';
       const content = document.getElementById('content');
       if (content) content.scrollTop = top;
       globalThis.scrollTo?.({ top, behavior: 'instant' });
+      refreshListNavigation?.();
     });
   }
 
@@ -2228,6 +2232,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.14.0';
   window.navigateTo = navigateTo;
 
   const dismissTopLayer = bindLayerNavigation(document);
+  const refreshListNavigation = bindListNavigation(document);
   function navigateFromLocation(event) {
     const pageId = pageIdFromHash(window.location.hash, function(candidate) {
       return Boolean(document.getElementById('page-' + candidate));

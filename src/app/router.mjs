@@ -151,3 +151,63 @@ export function bindLayerNavigation(doc) {
   }, { passive:true });
   return back;
 }
+
+// Reuse the app bar so long-list shortcuts never cover rows or bottom tabs.
+const listFilters = [
+  '.filter-tabs', '.mobile-task-quick-filters', '.mobile-intelligence-filters',
+  '.exec-filters', '.wanjia-filter-bar', '.wanjia-history-filter-bar',
+  '.agent-os-filters', '.calendar-quick-filters', '.growth-filter-chips',
+  '.studio-alert-filters', '.run-filters', '.live-filters', '.decision-toolbar',
+].join(',');
+
+export function bindListNavigation(doc) {
+  const content = doc.getElementById('content');
+  const bar = doc.querySelector('.topbar-actions');
+  if (!content || !bar || doc.getElementById('listJump')) return;
+  const controls = doc.createElement('div');
+  controls.id = 'listJump';
+  controls.hidden = true;
+  function button(label, action) {
+    const el = doc.createElement('button');
+    el.type = 'button';
+    el.textContent = label;
+    el.addEventListener('click', action);
+    controls.appendChild(el);
+    return el;
+  }
+  const active = () => content.querySelector('.page.active:not(#page-dashboard)');
+  function filter() {
+    return [...(active()?.querySelectorAll(listFilters) || [])]
+      .filter(el => el.getClientRects().length && !el.closest('[hidden], [inert]'))
+      .reverse().find(el => el.getBoundingClientRect().bottom < content.getBoundingClientRect().top);
+  }
+  const jump = button('筛选', () => {
+    const target = filter();
+    if (!target) return refresh();
+    if (target.tagName === 'DETAILS') target.open = true;
+    target.scrollIntoView({ block:'start', behavior:'instant' });
+    // Focus the group, not the search field, to keep the phone keyboard closed.
+    const anchor = target.querySelector('summary') || target;
+    if (anchor === target) anchor.setAttribute('tabindex', '-1');
+    anchor.focus({preventScroll:true});
+  });
+  button('回顶', () => {
+    content.scrollTop = 0;
+    const heading = active()?.querySelector('h1,h2,h3');
+    if (heading) {
+      heading.setAttribute('tabindex','-1');
+      heading.focus({ preventScroll:true });
+    }
+    refresh();
+  });
+  bar.prepend(controls);
+  function refresh() {
+    const hide = !active() || content.scrollTop < Math.max(160, content.clientHeight * .65);
+    if (controls.hidden !== hide) controls.hidden = hide;
+    if (!hide) jump.hidden = !filter();
+  }
+  content.addEventListener('scroll', refresh, {passive:true});
+  doc.defaultView?.addEventListener('resize', refresh);
+  refresh();
+  return refresh;
+}
