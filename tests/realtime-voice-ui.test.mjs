@@ -49,3 +49,22 @@ test('realtime service failure stays retryable and gives an actionable safe reas
   assert.doesNotMatch(html, /data-ai-realtime-start disabled/);
   assert.doesNotMatch(html, /当前浏览器不支持实时对话/);
 });
+
+test('mobile unsupported input stays disabled and connecting is not reported as connected', () => {
+  const html = renderMobileCommandSheetHtml({open:true, realtimeVoice:{supported:true,state:'connecting'}});
+  assert.match(html,/data-ai-voice-toggle disabled/);
+  assert.match(html,/正在连接/);
+  assert.doesNotMatch(html,/实时对话已连接|按住说话/);
+});
+
+test('phone and desktop expose permission and playback recovery without raw errors', () => {
+  for (const render of [renderMobileCommandSheetHtml,renderAiCommandHtml]) {
+    const html = realtimeVoice=>render({open:true,realtimeVoice:{supported:true,...realtimeVoice}});
+    assert.match(html({state:'failed',reason:'permission_denied'}),/麦克风权限/);
+    assert.doesNotMatch(html({state:'failed',reason:'unsafe raw detail'}),/unsafe raw detail/);
+    const blocked=html({state:'muted',muted:true,playbackBlocked:true});
+    assert.match(blocked,/data-ai-realtime-play/);
+    assert.match(blocked,/声音播放受阻/);
+    assert.match(blocked,/data-ai-realtime-mute disabled/);
+  }
+});

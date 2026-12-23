@@ -68,6 +68,26 @@ export function createRealtimeVoice(options = {}) {
   let graceTimer = null;
   let maxTimer = null;
   let generation = 0;
+  let playbackAttempt = 0;
+
+  // Retry playback on the same stream, never renegotiate or reopen the microphone.
+  async function playRemote() {
+    const element = audio;
+    if (!element) return false;
+    const attempt = ++playbackAttempt;
+    try {
+      await element.play();
+      if (attempt !== playbackAttempt || element !== audio) return false;
+      if (snapshot.playbackBlocked) publish({ playbackBlocked: false, state: 'muted' });
+      return true;
+    } catch {
+      if (attempt !== playbackAttempt || element !== audio) return false;
+      for (const track of stream?.getAudioTracks?.() || stream?.getTracks?.() || []) track.enabled = false;
+      publish({ playbackBlocked: true, muted: true, state: 'muted' });
+      return false;
+    }
+  }
+
   let reconnects = 0;
   let activeContext = null;
   let startWork = null;
@@ -118,7 +138,7 @@ export function createRealtimeVoice(options = {}) {
     generation += 1;
     clearTimers();
     cleanupResources();
-    publish({ state: 'ended', muted: false, reason });
+    publish({ state: 'ended', muted: false, playbackBlocked: false, reason });
     return true;
   }
 
@@ -146,10 +166,12 @@ export function createRealtimeVoice(options = {}) {
   async function establish(context, { reconnect = false } = {}) {
     const currentGeneration = ++generation;
     cleanupResources();
-    publish({ state: reconnect ? 'reconnecting' : 'connecting', reason: null, caption: reconnect ? snapshot.caption : '' });
+    publish({ playbackBlocked: false, state: reconnect ? 'reconnecting' : 'connecting', reason: null, caption: reconnect ? snapshot.caption : '' });
     try {
-      stream = await mediaDevices.getUserMedia({ audio: true });
-      if (currentGeneration !== generation) { for (const track of stream?.getTracks?.() || []) track.stop?.(); return false; }
+      const captured = await mediaDevices.getUserMedia({ audio: true });
+      if (currentGeneration !== generation) { for (const track of captured.getTracks()) track.stop(); return false; }
+      stream = captured;
+      if (snapshot.muted) for (const track of stream.getTracks()) track.enabled = false;
       peer = new PeerConnection();
       const currentPeer = peer;
       audio = createAudioElement();
@@ -157,7 +179,7 @@ export function createRealtimeVoice(options = {}) {
       peer.ontrack = (event) => {
         if (currentGeneration !== generation || currentPeer !== peer) return;
         audio.srcObject = event.streams?.[0] || null;
-        audio.play?.().catch?.(() => {});
+        if (audio.srcObject) void playRemote();
       };
       for (const track of stream.getTracks?.() || []) peer.addTrack(track, stream);
       channel = peer.createDataChannel('oai-events');
@@ -180,11 +202,13 @@ export function createRealtimeVoice(options = {}) {
         }
       };
       const offer = await peer.createOffer();
-      await peer.setLocalDescription(offer);
+      if (currentGeneration !== generation || currentPeer !== peer) return false;
+      await currentPeer.setLocalDescription(offer);
+      if (currentGeneration !== generation || currentPeer !== peer) return false;
       const answerSdp = await exchangeSdp(offer.sdp, context);
       if (currentGeneration !== generation || currentPeer !== peer) return false;
       await peer.setRemoteDescription({ type: 'answer', sdp: answerSdp });
-      await audio.play?.().catch?.(() => {});
+      if (currentGeneration !== generation || currentPeer !== peer) return false;
       publish({ state: snapshot.muted ? 'muted' : 'listening', reason: null });
       armIdleTimer(currentGeneration);
       if (!reconnect) {
@@ -218,17 +242,20 @@ export function createRealtimeVoice(options = {}) {
       try { return await startWork; }
       finally { startWork = null; }
     },
+    resumePlayback() {
+      return snapshot.playbackBlocked ? playRemote() : false;
+    },
     interrupt() {
       if (!channel || channel.readyState !== 'open') return false;
       channel.send(JSON.stringify({ type: 'response.cancel' }));
       channel.send(JSON.stringify({ type: 'output_audio_buffer.clear' }));
-      audio?.pause?.();
+      // The server clears queued speech. Pausing the element also silences later replies.
       publish({ state: snapshot.muted ? 'muted' : 'listening', reason: null });
       armIdleTimer(generation);
       return true;
     },
     setMuted(muted) {
-      if (!stream) return false;
+      if (!stream || (snapshot.playbackBlocked && !muted)) return false;
       const value = Boolean(muted);
       for (const track of stream.getAudioTracks?.() || stream.getTracks?.() || []) track.enabled = !value;
       publish({ muted: value, state: value ? 'muted' : 'listening' });

@@ -24,7 +24,10 @@ class FakePeerConnection {
   addTrack(track, stream) { this.added = { track, stream }; }
   async createOffer() { return { type: 'offer', sdp: 'v=0\r\no=client' }; }
   async setLocalDescription(description) { this.localDescription = description; }
-  async setRemoteDescription(description) { this.remoteDescription = description; }
+  async setRemoteDescription(description) {
+    this.remoteDescription = description;
+    this.ontrack?.({streams: [{id:'mock-remote'}]});
+  }
   close() { this.closed = true; }
   connect(state) { this.connectionState = state; this.onconnectionstatechange?.(); }
 }
@@ -242,4 +245,45 @@ test('realtime voice keeps browser support after a safe service failure so the u
   assert.equal(voice.state().supported, true);
   assert.equal(voice.state().state, 'failed');
   assert.equal(voice.state().reason, 'ai_quota_exhausted');
+});
+
+test('blocked audio mutes input and retries playback without opening another session', async () => {
+  const media = fakeMedia();
+  let calls = 0, plays = 0;
+  const voice = createRealtimeVoice({
+    RTCPeerConnection: FakePeerConnection, mediaDevices: media.mediaDevices,
+    createAudioElement: () => ({ async play() { if (++plays < 3) throw new Error('blocked'); } }),
+    exchangeSdp: async () => { calls++; return 'answer'; },
+  });
+  await voice.start();
+  assert.equal(voice.state().playbackBlocked, true);
+  assert.equal(media.track.enabled, false);
+  assert.equal(voice.setMuted(false), false);
+  assert.equal(await voice.resumePlayback(), false);
+  assert.equal(await voice.resumePlayback(), true);
+  assert.equal(voice.state().playbackBlocked, false);
+  assert.equal(media.track.enabled, false);
+  assert.equal(voice.setMuted(false), true);
+  assert.equal(media.track.enabled, true);
+  assert.equal(calls, 1);
+  assert.equal(media.mediaDevices.calls, 1);
+  voice.stop();
+  assert.equal(await voice.resumePlayback(), false);
+});
+
+test('late playback rejection cannot reopen or change a closed session', async () => {
+  const media = fakeMedia();
+  let reject;
+  const voice = createRealtimeVoice({
+    RTCPeerConnection: FakePeerConnection, mediaDevices: media.mediaDevices,
+    createAudioElement: () => ({ play() { return new Promise((_,fail)=>{reject=fail}); } }),
+    exchangeSdp: async () => 'answer',
+  });
+  await voice.start();
+  voice.stop();
+  reject(new Error('stale'));
+  await Promise.resolve();
+  assert.equal(voice.state().state,'ended');
+  assert.equal(voice.state().playbackBlocked,false);
+  assert.equal(media.track.stopped,true);
 });

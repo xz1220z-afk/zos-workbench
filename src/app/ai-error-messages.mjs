@@ -13,3 +13,10 @@ export function safeAiErrorMessage(error) {
   const key = String(error?.message || error || '');
   return Object.hasOwn(SAFE_AI_MESSAGES,key) ? SAFE_AI_MESSAGES[key] : 'AI 暂时不可用，请稍后重试。';
 }
+
+export function realtimeFailure(reason) {
+  if (reason === 'permission_denied') return '麦克风权限未开启，请在浏览器网站设置中允许使用麦克风，或改用文字。';
+  if (reason === 'connection_failed') return '语音连接已中断，请检查网络后重试。';
+  if (Object.hasOwn(SAFE_AI_MESSAGES, reason)) return safeAiErrorMessage(reason);
+  return '实时对话未连接，请检查麦克风和网络，或改用文字。';
+}

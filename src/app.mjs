@@ -3583,6 +3583,7 @@ export function createCeoOsApplication(config = {}) {
       const mobileAiClose = event.target?.closest?.('[data-mobile-ai-close]');
       try {
         if (mobileAiClose) closeMobileAiSheet();
+        else if (event.target?.closest?.('[data-ai-realtime-play]')) await aiRealtimeVoice?.resumePlayback?.();
         else if (realtimeStart) await startRealtimeVoice();
         else if (realtimeStop) stopRealtimeVoice();
         else if (realtimeInterrupt) interruptRealtimeVoice();
@@ -4070,7 +4071,7 @@ export function createCeoOsApplication(config = {}) {
     }, listenerOptions);
     document.addEventListener('pointerdown', (event) => {
       const voiceButton = event.target?.closest?.('[data-ai-voice-toggle]');
-      if (!voiceButton) return;
+      if (!voiceButton || voiceButton.disabled) return;
       if (event.button != null && event.button !== 0) return;
       const clock = document?.defaultView || globalThis;
       cancelAiVoiceHold({ abort: true });
