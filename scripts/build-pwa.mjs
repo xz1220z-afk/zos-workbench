@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // Offline build stamp. Only sw.js is updated, and only on an explicit --write.
+import {execFileSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
@@ -46,6 +48,12 @@ export function requireCurrent(build) {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const build = await buildPwa();
+  if (process.argv.includes('--write') && existsSync(new URL('.git', root))) {
+    const prior = execFileSync('git', ['show', 'HEAD:sw.js'], {cwd:root, encoding:'utf8'});
+    if (prior !== build.stamped && prior.includes("const CACHE_NAME = 'zos-workbench-v" + build.version + "';")) {
+      throw new Error('Change the release version and module URLs before replacing a published shell.');
+    }
+  }
   if (process.argv.includes('--write') && !build.current) await writeFile(worker, build.stamped);
   else requireCurrent(build);
   console.log(`PASS v${build.version} · ${build.entries.length} assets · SHA-256 ${build.id}`);

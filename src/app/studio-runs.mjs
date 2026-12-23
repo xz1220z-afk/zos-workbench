@@ -1,8 +1,8 @@
-import { resultPeriods } from './live-monitor.mjs?v=2.15.0';
-import { homeAppearsOffline } from './homepage-presence.mjs?v=2.15.0';
-import { AGENT_CATALOG } from './agent-workbench.mjs?v=2.15.0';
-import { formatBeijingReadTime } from './value-utils.mjs?v=2.15.0';
-import { escapeHtml } from './views/view-utils.mjs?v=2.15.0';
+import { resultPeriods } from './live-monitor.mjs?v=2.15.1';
+import { homeAppearsOffline } from './homepage-presence.mjs?v=2.15.1';
+import { AGENT_CATALOG } from './agent-workbench.mjs?v=2.15.1';
+import { formatBeijingReadTime } from './value-utils.mjs?v=2.15.1';
+import { escapeHtml } from './views/view-utils.mjs?v=2.15.1';
 
 // Use the same freshness window as the workbench's foreground refresh controller.
 // Only a dated run report describes execution. Agent identities and task archives do not.

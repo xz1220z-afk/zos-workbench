@@ -1,8 +1,8 @@
-const CACHE_NAME = 'zos-workbench-v2.15.0';
+const CACHE_NAME = 'zos-workbench-v2.15.1';
 // Generated from the complete shell and this worker. Refresh with
 // node scripts/build-pwa.mjs --write after editing a browser asset.
-const SHELL_SHA256 = '1e0eb1a597099f123fce17594df50e444267a5af273c065e206569223b8674bc';
-const BUILD_ID = '432d3c9979e466f988ace651a61527fb0b79cd6660937f14966cb78f006564a0';
+const SHELL_SHA256 = '2865987307dbfdeb1e829d3b9b6e4c707c202de76756b4338b7e7201b6566240';
+const BUILD_ID = '68e0681c12448dea8c432811064352d4c3ccc8e36487b948f8b084b81fcaf2a0';
 const RELEASE_CACHE = CACHE_NAME + '-' + BUILD_ID;
 // Resolve from the service worker scope so the PWA works both at a domain root
 // and from a GitHub Pages project path such as /zos-workbench/.
@@ -10,17 +10,17 @@ const SHELL_PATHS = [
   './',
   'index.html',
   'manifest.json',
-  'assets/app.css?v=2.15.0',
-  'assets/sections.css?v=2.15.0',
-  'assets/midnight.css?v=2.15.0',
-  'assets/phosphor.css?v=2.15.0',
+  'assets/app.css?v=2.15.1',
+  'assets/sections.css?v=2.15.1',
+  'assets/midnight.css?v=2.15.1',
+  'assets/phosphor.css?v=2.15.1',
   'assets/midnight.png',
   'src/midnight.mjs',
-  'assets/studio.css?v=2.15.0',
-  'assets/studio-alerts.css?v=2.15.0',
-  'assets/studio-runs.css?v=2.15.0',
-  'assets/executive.css?v=2.15.0',
-  'assets/daylight.css?v=2.15.0',
+  'assets/studio.css?v=2.15.1',
+  'assets/studio-alerts.css?v=2.15.1',
+  'assets/studio-runs.css?v=2.15.1',
+  'assets/executive.css?v=2.15.1',
+  'assets/daylight.css?v=2.15.1',
   'src/app/appearance.mjs',
   'src/app/executive-facts.mjs',
   'src/app/executive-report.mjs',
@@ -34,8 +34,8 @@ const SHELL_PATHS = [
   'src/app/live-panel.mjs',
   'src/app/live-monitor.mjs',
   'src/app/remote-status-client.mjs',
-  'assets/live-panel.css?v=2.15.0',
-  'assets/live-summary.css?v=2.15.0',
+  'assets/live-panel.css?v=2.15.1',
+  'assets/live-summary.css?v=2.15.1',
   'src/app/studio-alerts.mjs',
 
   'src/data-model.mjs',
@@ -167,7 +167,7 @@ const SHELL_PATHS = [
   'icons/icon-maskable-512x512.png',
   'icons/apple-touch-icon.png'
 ].map(function(asset) {
-  return asset.endsWith('.mjs') ? `${asset}?v=2.15.0` : asset;
+  return asset.endsWith('.mjs') ? `${asset}?v=2.15.1` : asset;
 });
 const ASSETS_TO_CACHE = SHELL_PATHS.map(path => new URL(path, self.registration.scope).href);
 
@@ -291,6 +291,10 @@ self.addEventListener('fetch', function(event) {
 
 // Message handling for skip-waiting
 self.addEventListener('message', function(event) {
+  if (event.data?.type === 'zos-check-version') {
+    event.source?.postMessage({ type: 'zos-shell-version', version: SHELL_VERSION });
+    return;
+  }
   if (event.data && event.data.type === 'skip-waiting') {
     self.skipWaiting();
   }

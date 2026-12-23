@@ -1,4 +1,4 @@
-import { bindAppearance } from './app/appearance.mjs?v=2.15.0';
+import { bindAppearance } from './app/appearance.mjs?v=2.15.1';
 bindAppearance(document);
 // Native disclosures remain usable without script. Only transient menus dismiss on outside click.
 const menus = '.v14-quick-menu, .v15-sync-disclosure';

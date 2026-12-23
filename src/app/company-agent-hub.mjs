@@ -1,3 +1,4 @@
+import { formatCurrency } from './value-utils.mjs?v=2.15.1';
 export const COMPANY_AGENT_TYPES = Object.freeze(['ceo', 'wanjia', 'huahuo', 'lingli']);
 
 function value(metric) {
@@ -21,7 +22,7 @@ function deterministicActions(agent, context) {
     const outstanding = value(companies.huahuo?.finance?.outstanding);
     const pending = value(companies.huahuo?.projects?.pendingDelivery);
     const actions = [];
-    if (outstanding !== null && outstanding > 0) actions.push(`逐项目核对待回款 ¥${outstanding.toLocaleString('zh-CN')} 的约定日期`);
+    if (outstanding !== null && outstanding > 0) actions.push(`逐项目核对待回款 ${formatCurrency(outstanding)} 的约定日期`);
     if (pending !== null && pending > 0) actions.push(`确认 ${pending} 个待交付项目的负责人和交期`);
     return actions.length ? actions : ['核对花火项目、交付和回款事实是否为最新'];
   }

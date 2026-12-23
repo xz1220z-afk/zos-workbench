@@ -1,5 +1,5 @@
-import { companyMeasure } from '../executive-facts.mjs?v=2.15.0';
-import { formatCurrency } from '../value-utils.mjs?v=2.15.0';
+import { companyMeasure } from '../executive-facts.mjs?v=2.15.1';
+import { formatCurrency } from '../value-utils.mjs?v=2.15.1';
 
 const measures = {leads:'招生管理',students:'学员主表',received:'收入管理',cost:'成本管理',profit:'实收减成本',consumed:'课时消耗管理'};
 

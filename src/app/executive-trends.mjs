@@ -1,6 +1,6 @@
-import { METRIC_CATALOG } from './targets.mjs?v=2.15.0';
-import { latestWanjiaSnapshot } from './wanjia-ops-center.mjs?v=2.15.0';
-import { beijingDay, rowsOf, shiftDay, isWork } from './executive-facts.mjs?v=2.15.0';
+import { METRIC_CATALOG } from './targets.mjs?v=2.15.1';
+import { latestWanjiaSnapshot } from './wanjia-ops-center.mjs?v=2.15.1';
+import { beijingDay, rowsOf, shiftDay, isWork } from './executive-facts.mjs?v=2.15.1';
 
 // Capture dates are observation dates, not the underlying transaction dates.
 // These charts deliberately do not sum snapshots or mix in a later ERP batch.

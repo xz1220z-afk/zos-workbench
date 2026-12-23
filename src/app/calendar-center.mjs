@@ -1,6 +1,6 @@
-import { excludedHuahuoProject, projectDate } from './source-evidence.mjs?v=2.15.0';
-import { calendarVisibleRange } from './calendar-range.mjs?v=2.15.0';
-import { expandRecurringEvents } from './calendar-recurrence.mjs?v=2.15.0';
+import { excludedHuahuoProject, projectDate } from './source-evidence.mjs?v=2.15.1';
+import { calendarVisibleRange } from './calendar-range.mjs?v=2.15.1';
+import { expandRecurringEvents } from './calendar-recurrence.mjs?v=2.15.1';
 
 function iso(value) {
   if (!value) return null;

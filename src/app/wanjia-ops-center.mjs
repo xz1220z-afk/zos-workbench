@@ -1,5 +1,6 @@
-import { buildWanjiaHistoryModel } from './wanjia-history.mjs?v=2.15.0';
-import { buildWanjiaOpsNavigation } from './wanjia-ops-navigation.mjs?v=2.15.0';
+import { formatCurrency } from './value-utils.mjs?v=2.15.1';
+import { buildWanjiaHistoryModel } from './wanjia-history.mjs?v=2.15.1';
+import { buildWanjiaOpsNavigation } from './wanjia-ops-navigation.mjs?v=2.15.1';
 
 const STATUS_LABELS = Object.freeze({
   realtime_validated: '实时已校验',
@@ -47,7 +48,7 @@ function dateOnly(value) {
 }
 
 function displayMetric(value, format) {
-  if (format === 'currency') return `¥${new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(value)}`;
+  if (format === 'currency') return formatCurrency(value, '待同步');
   if (format === 'percent') return `${new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(value * 100)}%`;
   return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(value);
 }

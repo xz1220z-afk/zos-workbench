@@ -1,14 +1,14 @@
-import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.15.0';
-import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.15.0';
-import { pageIdFromHash, bindLayerNavigation, bindListNavigation } from './app/router.mjs?v=2.15.0';
-import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.15.0';
-import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.15.0';
-import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.15.0';
+import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.15.1';
+import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.15.1';
+import { pageIdFromHash, bindLayerNavigation, bindListNavigation } from './app/router.mjs?v=2.15.1';
+import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.15.1';
+import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.15.1';
+import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.15.1';
 
-import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.15.0';
-import { dateKey } from './app/calendar-range.mjs?v=2.15.0';
-import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.15.0';
-import { createSupabaseTransport } from './supabase-transport.mjs?v=2.15.0';
+import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.15.1';
+import { dateKey } from './app/calendar-range.mjs?v=2.15.1';
+import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.15.1';
+import { createSupabaseTransport } from './supabase-transport.mjs?v=2.15.1';
 
   function syncRequired(value, name) {
     if (!value) throw new Error(`${name} is required`);
@@ -100,9 +100,9 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.15.0';
 (function() {
   'use strict';
 
-  const APP_VERSION = '2.15.0';
+  const APP_VERSION = '2.15.1';
   const PUBLIC_APP_URL = new URL('.', window.location.href).href;
-  const APP_RELEASE_DATE = '2026-12-17';
+  const APP_RELEASE_DATE = '2026-12-23';
 
   // ==================== DATA LAYER ====================
   const KEYS = { TASKS:'zos_tasks', INBOX:'zos_inbox', PROJECTS:'zos_projects', COMMANDS:'zos_commands', TOMBSTONES:'zos_tombstones', ONBOARDED:'zos_onboarded', DEVICE:'zos_device_id', SCHEMA:'zos_schema_version', SYNC_CONFIG:'zos_supabase_config', SYNC_SESSION:'zos_supabase_session' };
@@ -2395,11 +2395,20 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.15.0';
     const updateRefresh = document.getElementById('workbenchUpdateRefresh');
     updateRefresh?.addEventListener('click', () => window.location.reload());
     let controlled = Boolean(workers.controller);
+    function showUpdate() {
+      if (updateStatus) updateStatus.textContent = '新版已就绪，请先保存当前操作再刷新。';
+      if (updateAction) updateAction.hidden = false;
+      toast('新版已就绪，可在设置中手动刷新');
+    }
+    workers.addEventListener('message', event => {
+      if (event.source === workers.controller && event.data?.type === 'zos-shell-version'
+          && event.data.version !== APP_VERSION) showUpdate();
+    });
     workers.addEventListener('controllerchange', function() {
       if (controlled && workers.controller) {
-        if (updateStatus) updateStatus.textContent = '新版已就绪，请先保存当前操作再刷新。';
-        if (updateAction) updateAction.hidden = false;
-        toast('新版已就绪，可在设置中手动刷新');
+        // A new page may already be using the incoming worker's version.
+        if (workers.controller.postMessage) workers.controller.postMessage({ type: 'zos-check-version' });
+        else showUpdate();
       }
       controlled = Boolean(workers.controller);
     });
@@ -2407,11 +2416,18 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.15.0';
     function registerWorkbenchWorker() {
       workers.register('sw.js', { updateViaCache: 'none' })
         .then(function(registration) {
-          function checkWorkerUpdate() {
-            if (navigator.onLine !== false && !registration.installing) {
-              registration.update().catch(function() { /* 下次联网时重试 */ });
-            }
+          let checking = false;
+          let lastCheck = 0;
+          function checkWorkerUpdate(event) {
+            // Some Edge sessions report offline even while requests succeed.
+            if (checking || registration.installing || document.visibilityState === 'hidden') return;
+            if (event?.type !== 'online' && lastCheck && Date.now() - lastCheck < 60000) return;
+            checking = true;
+            lastCheck = Date.now();
+            registration.update().catch(() => { lastCheck = 0; }).finally(() => { checking = false; });
           }
+          document.addEventListener('visibilitychange', checkWorkerUpdate);
+          window.addEventListener('focus', checkWorkerUpdate);
           checkWorkerUpdate();
           window.addEventListener('online', checkWorkerUpdate);
           window.addEventListener('pageshow', function(event) {

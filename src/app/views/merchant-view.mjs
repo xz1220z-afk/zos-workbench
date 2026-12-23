@@ -1,9 +1,8 @@
-import { escapeHtml } from './view-utils.mjs?v=2.15.0';
+import { formatCurrency } from '../value-utils.mjs?v=2.15.1';
+import { escapeHtml } from './view-utils.mjs?v=2.15.1';
 
 function money(value) {
-  return value === null || value === undefined || value === ''
-    ? '待同步'
-    : `¥${new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(Number(value))}`;
+  return formatCurrency(value, '待同步');
 }
 
 function metric(value) {

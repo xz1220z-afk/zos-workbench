@@ -1,5 +1,5 @@
-import { compareRecordTimes } from '../data-model.mjs?v=2.15.0';
-import { sanitizeSensitiveFields } from './sensitive-fields.mjs?v=2.15.0';
+import { compareRecordTimes } from '../data-model.mjs?v=2.15.1';
+import { sanitizeSensitiveFields } from './sensitive-fields.mjs?v=2.15.1';
 
 export const STATE_ENTITY_TYPES = Object.freeze([
   'tasks', 'inbox', 'projects', 'commands', 'decisions', 'targets',
@@ -138,7 +138,7 @@ export function summarizeBackup(input = {}) {
   };
 }
 
-export function createDurableBackup({ state = {}, baseRevisions = {}, createdAt = new Date().toISOString(), appVersion = '2.15.0' } = {}) {
+export function createDurableBackup({ state = {}, baseRevisions = {}, createdAt = new Date().toISOString(), appVersion = '2.15.1' } = {}) {
   const safeState = normalizedState(state);
   const safeRevisions = sanitizeSensitiveFields(clone(validateBaseRevisions(baseRevisions)));
   const backup = {

@@ -1,4 +1,4 @@
-import { escapeHtml } from './views/view-utils.mjs?v=2.15.0';
+import { escapeHtml } from './views/view-utils.mjs?v=2.15.1';
 
 const clock = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',

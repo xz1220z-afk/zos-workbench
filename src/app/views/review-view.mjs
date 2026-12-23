@@ -1,8 +1,8 @@
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.15.0';
+import { formatCurrency } from '../value-utils.mjs?v=2.15.1';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.15.1';
 
 function formatMoney(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? `¥${number.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}` : '—';
+  return formatCurrency(value, '—');
 }
 
 function contentReview(performance = {}) {

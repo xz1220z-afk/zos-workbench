@@ -1,10 +1,10 @@
-import { liveSummary } from './live-monitor.mjs?v=2.15.0';
-import { operatingRisks, activityWatch, deliveryWatch } from './executive-facts.mjs?v=2.15.0';
-import { formatBeijingReadTime } from './value-utils.mjs?v=2.15.0';
-import { homeAppearsOffline } from './homepage-presence.mjs?v=2.15.0';
-import { escapeHtml } from './views/view-utils.mjs?v=2.15.0';
-import { overdueDeadline } from './views/task-view.mjs?v=2.15.0';
-import { buildRunBoard } from './studio-runs.mjs?v=2.15.0';
+import { liveSummary } from './live-monitor.mjs?v=2.15.1';
+import { operatingRisks, activityWatch, deliveryWatch } from './executive-facts.mjs?v=2.15.1';
+import { formatBeijingReadTime } from './value-utils.mjs?v=2.15.1';
+import { homeAppearsOffline } from './homepage-presence.mjs?v=2.15.1';
+import { escapeHtml } from './views/view-utils.mjs?v=2.15.1';
+import { overdueDeadline } from './views/task-view.mjs?v=2.15.1';
+import { buildRunBoard } from './studio-runs.mjs?v=2.15.1';
 
 const CATEGORIES = { all: '全部', business:'经营', data: '来源', tasks: '逾期', automation: '自动化', sync: '同步' };
 const SEVERITY = { critical: '优先处理', warning: '需关注', waiting: '待核验' };

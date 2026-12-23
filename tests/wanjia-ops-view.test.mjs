@@ -64,7 +64,7 @@ test('wanjia ops view renders a dated history workspace without treating missing
         availability: { state: 'validated', label: '已校验', source: 'local_sqlite', earliestDate: '2026-08-06', latestDate: '2026-08-07', batchCount: 2 },
         metricRisk: null, insufficient: false, message: '历史数据已校验，所有指标按选定时间范围与字段口径计算。',
         rangeSummary: { paymentGmv: 310, redeemedGmv: 210, refundGmv: null, redemptionRate: 210 / 310, activeMerchants: 2, exceptionMerchants: 1 },
-        trend: [{ date: '2026-08-06', paymentGmv: 150, redeemedGmv: 110, exceptionMerchants: 0 }, { date: '2026-08-07', paymentGmv: 160, redeemedGmv: 100, exceptionMerchants: 1 }],
+        trend: [{ date: '2026-08-06', paymentGmv: 11322.6, redeemedGmv: 7420.9, exceptionMerchants: 0 }, { date: '2026-08-07', paymentGmv: 160, redeemedGmv: 100, exceptionMerchants: 1 }],
         rankings: { paymentGmv: [{ merchantId: 'm-1', merchantName: '甲店', value: 250 }], redeemedGmv: [], growth: [], decline: [], refund: [], lowRedemption: [], video: [], live: [] },
         rows: [{ merchantId: 'm-1', merchantName: '甲店', businessDate: '2026-08-06', paymentGmv: 150 }],
       },
@@ -75,6 +75,7 @@ test('wanjia ops view renders a dated history workspace without treating missing
   assert.match(container.innerHTML, /支付 GMV Top 20/);
   assert.match(container.innerHTML, /单商家历史趋势/);
   assert.match(container.innerHTML, /万嘉已核验历史库/);
+  for (const amount of ['¥11,322.60','¥7,420.90','¥310.00','¥210.00']) assert.ok(container.innerHTML.includes(amount), amount);
 });
 
 test('wanjia history query exposes a visible result message instead of silently repainting an empty range', () => {
