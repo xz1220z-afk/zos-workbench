@@ -1,4 +1,4 @@
-import { isWork, COMPANIES } from './executive-facts.mjs?v=2.13.0';
+import { isWork, COMPANIES } from './executive-facts.mjs?v=2.14.0';
 
 export const SEARCH_SCOPES=Object.freeze({all:'全部',project:'项目',customer:'客户与商户',task:'任务',intelligence:'情报',agent:'Agent',knowledge:'知识',private:'私人'});
 const normalize=value=>text(value).normalize('NFKC').toLocaleLowerCase('zh-CN');

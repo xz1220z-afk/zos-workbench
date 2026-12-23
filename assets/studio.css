@@ -228,6 +228,9 @@ body :is(button, a[href], summary, [role="button"]):focus-visible {
 .six-card,.six-lead{min-width:0;border-radius:18px;border:1px solid var(--cc-border);background:rgba(139,165,195,.065);padding:clamp(15px,2vw,22px);line-height:1.7}
 .six-lead{background:linear-gradient(110deg,rgba(215,165,76,.14),rgba(90,142,191,.08));border-color:rgba(223,182,108,.36)}
 .six-lead+.six-lead{margin-top:10px}
+.six-edition .brief-value,.six-edition .brief-time{display:inline-block;white-space:nowrap}
+.six-edition .brief-time::before{content:" · ";white-space:pre}
+@media(max-width:480px){.six-edition .brief-time{display:block}.six-edition .brief-time::before{content:none}.six-edition .six-lead small{display:block;text-wrap:balance}}
 .six-edition .six-lead h4{font-size:clamp(1.1rem,2vw,1.4rem);margin:6px 0;line-height:1.5}
 .six-edition .six-lead small,.six-brand{color:var(--cc-accent-gold);font-size:.92rem}
 .six-brand{margin-bottom:8px;font-weight:600}

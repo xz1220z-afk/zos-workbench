@@ -1,14 +1,14 @@
-import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.13.0';
-import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.13.0';
-import { pageIdFromHash } from './app/router.mjs?v=2.13.0';
-import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.13.0';
-import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.13.0';
-import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.13.0';
+import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.14.0';
+import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.14.0';
+import { pageIdFromHash, bindLayerNavigation } from './app/router.mjs?v=2.14.0';
+import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.14.0';
+import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.14.0';
+import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.14.0';
 
-import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.13.0';
-import { dateKey } from './app/calendar-range.mjs?v=2.13.0';
-import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.13.0';
-import { createSupabaseTransport } from './supabase-transport.mjs?v=2.13.0';
+import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.14.0';
+import { dateKey } from './app/calendar-range.mjs?v=2.14.0';
+import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.14.0';
+import { createSupabaseTransport } from './supabase-transport.mjs?v=2.14.0';
 
   function syncRequired(value, name) {
     if (!value) throw new Error(`${name} is required`);
@@ -100,7 +100,7 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.13.0';
 (function() {
   'use strict';
 
-  const APP_VERSION = '2.13.0';
+  const APP_VERSION = '2.14.0';
   const PUBLIC_APP_URL = new URL('.', window.location.href).href;
   const APP_RELEASE_DATE = '2026-12-17';
 
@@ -2227,11 +2227,18 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.13.0';
 
   window.navigateTo = navigateTo;
 
-  function navigateFromLocation() {
+  const dismissTopLayer = bindLayerNavigation(document);
+  function navigateFromLocation(event) {
     const pageId = pageIdFromHash(window.location.hash, function(candidate) {
       return Boolean(document.getElementById('page-' + candidate));
     });
-    if (pageId) navigateTo(pageId, { fromLocation: true });
+    const destination = pageId || (!window.location.hash ? 'dashboard' : '');
+    if (!destination) return;
+    if (event?.type === 'popstate' && destination !== currentPage && dismissTopLayer()) {
+      window.history.pushState(null, '', '#' + currentPage);
+      return;
+    }
+    navigateTo(destination, { fromLocation: true });
   }
 
   window.addEventListener('popstate', navigateFromLocation);
@@ -2364,15 +2371,6 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.13.0';
     lastWidth = w;
   });
 
-  let touchStartX = 0;
-  sidebar.addEventListener('touchstart', function(e) {
-    touchStartX = e.touches[0].clientX;
-  }, { passive: true });
-  sidebar.addEventListener('touchmove', function(e) {
-    const dx = e.touches[0].clientX - touchStartX;
-    if (dx < -60) closeSidebar();
-  }, { passive: true });
-
   // ==================== DISPLAY MODE ====================
   const displayModeLabel = document.getElementById('displayMode');
   if (displayModeLabel) {
@@ -2387,9 +2385,17 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.13.0';
   // ==================== SERVICE WORKER ====================
   if ('serviceWorker' in navigator) {
     const workers = navigator.serviceWorker;
+    const updateStatus = document.getElementById('workbenchUpdateStatus');
+    const updateAction = document.getElementById('workbenchUpdateAction');
+    const updateRefresh = document.getElementById('workbenchUpdateRefresh');
+    updateRefresh?.addEventListener('click', () => window.location.reload());
     let controlled = Boolean(workers.controller);
     workers.addEventListener('controllerchange', function() {
-      if (controlled && workers.controller) toast('工作台已更新，保存当前操作后刷新即可使用新版');
+      if (controlled && workers.controller) {
+        if (updateStatus) updateStatus.textContent = '新版已就绪，请先保存当前操作再刷新。';
+        if (updateAction) updateAction.hidden = false;
+        toast('新版已就绪，可在设置中手动刷新');
+      }
       controlled = Boolean(workers.controller);
     });
 

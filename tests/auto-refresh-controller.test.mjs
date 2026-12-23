@@ -351,3 +351,171 @@ test('restoring a stale tab from back-forward cache refreshes only once and resp
   await Promise.resolve();
   assert.equal(calls,2);
 });
+
+function cloudClock(start, visible = 'visible', read) {
+  const clock = makeClock(Date.parse('2026-12-20T' + start + '+08:00'));
+  const visibility = makeVisibility(visible), eventTarget = new EventTarget(), calls = [];
+  const controller = createAutoRefreshController({
+    clock, now: clock.now, visibility, eventTarget, alignToCloud: true, jitterMs: 0,
+    refreshAll: async reason => {
+      calls.push([reason, new Date(clock.now()).toISOString().slice(11,19)]);
+      return read ? read(calls.length) : {succeeded:['wanjia']};
+    },
+  });
+  controller.start();
+  return {controller, calls, clock, visibility, eventTarget};
+}
+
+test('a pre-rollover read catches the next business batch after the cloud write, then stays on quarter hours', async () => {
+  const {clock,controller,calls} = cloudClock('08:59:40');
+  await controller.refresh('startup');
+  await clock.advance(79_999);
+  assert.equal(calls.length,1);
+  await clock.advance(1);
+  assert.deepEqual(calls[1],['interval','01:01:00']);
+  await clock.advance(15*60_000);
+  assert.deepEqual(calls[2],['interval','01:16:00']);
+  controller.stop();
+  assert.equal(clock.pending(),0);
+});
+
+test('a hidden page catches a missed cloud slot before five minutes, exactly once', async () => {
+  const {clock,controller,calls,visibility,eventTarget} = cloudClock('23:59:40');
+  await controller.refresh('startup');
+  visibility.visibilityState='hidden';
+  await clock.advance(100_000);
+  eventTarget.dispatchEvent(new Event('focus'));
+  assert.equal(calls.length,1);
+  visibility.visibilityState='visible';
+  visibility.dispatchEvent(new Event('visibilitychange'));
+  eventTarget.dispatchEvent(new Event('focus'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls.map(x=>x[0]),['startup','visibility']);
+  eventTarget.dispatchEvent(new Event('focus'));
+  assert.equal(calls.length,2);
+  controller.stop();
+});
+
+test('regaining window focus without a visibility event catches stale cloud data but not after teardown', async () => {
+  const {clock,controller,calls,eventTarget} = cloudClock('09:02:00');
+  await controller.refresh('startup');
+  await clock.advance(301_000);
+  eventTarget.dispatchEvent(new Event('focus'));
+  eventTarget.dispatchEvent(new Event('focus'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,2);
+  controller.stop();
+  await clock.advance(20*60_000);
+  eventTarget.dispatchEvent(new Event('focus'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,2);
+});
+
+test('cloud slot waits for a slow pre-slot request, then catches up without overlap', async () => {
+  const slow = deferred();
+  const {clock,controller,calls} = cloudClock('08:59:50','visible',n=>n===1?slow.promise:{succeeded:['wanjia']});
+  const first=controller.refresh('startup');
+  await new Promise(resolve=>setImmediate(resolve));
+  const step=clock.advance(70_000);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,1);
+  slow.resolve({succeeded:['wanjia']});
+  await first;
+  await step;
+  assert.equal(calls.length,2);
+  controller.stop();
+});
+
+test('a foreground catch-up during interval jitter consumes the slot only once', async () => {
+  const clock=makeClock(Date.parse('2026-12-20T00:59:40Z'));
+  const eventTarget=new EventTarget(), visibility=makeVisibility();
+  const calls=[];
+  const c=createAutoRefreshController({
+    clock, now:clock.now, visibility, eventTarget, alignToCloud:true, random:()=>0.5,
+    refreshAll: async reason => { calls.push(reason); return {succeeded:['wanjia']}; },
+  });
+  c.start();
+  await c.refresh('startup');
+  await clock.advance(85_000);
+  eventTarget.dispatchEvent(new Event('focus'));
+  await new Promise(resolve=>setImmediate(resolve));
+  await clock.advance(10_000);
+  assert.deepEqual(calls,['startup','visibility']);
+  await clock.advance(15*60_000);
+  assert.deepEqual(calls,['startup','visibility','interval']);
+  c.stop();
+});
+
+test('stopping during a slow pre-slot request suppresses delayed catch-up', async () => {
+  const slow=deferred();
+  const {clock,controller,calls}=cloudClock('08:59:50','visible',()=>slow.promise);
+  const first=controller.refresh('startup');
+  await new Promise(resolve=>setImmediate(resolve));
+  const step=clock.advance(70_000);
+  await new Promise(resolve=>setImmediate(resolve));
+  controller.stop();
+  slow.resolve({succeeded:['wanjia']});
+  await first;
+  await step;
+  assert.equal(calls.length,1);
+  assert.equal(clock.pending(),0);
+});
+
+test('custom polling periods keep fixed-delay semantics', async () => {
+  const clock=makeClock(1_000),calls=[];
+  const c=createAutoRefreshController({clock,now:clock.now,jitterMs:0,alignToCloud:true,intervalMs:5000,
+    refreshAll:async()=>{calls.push(clock.now());return {succeeded:['wanjia']}}});
+  c.start();
+  await clock.advance(10_000);
+  assert.deepEqual(calls,[6000,11000]);
+  c.stop();
+});
+
+for (const outcome of ['success after hidden','failure while visible']) {
+  test('one catch-up after slow preceding read: '+outcome, async () => {
+    const slow=deferred();
+    const {clock,controller,calls,visibility,eventTarget}=cloudClock('09:00:58','visible',n=>n===1?slow.promise:{succeeded:['wanjia']});
+    const first=controller.refresh('startup').catch(()=>null);
+    await new Promise(resolve=>setImmediate(resolve));
+    if (outcome==='success after hidden') visibility.visibilityState='hidden';
+    const step=clock.advance(2_000);
+    await new Promise(resolve=>setImmediate(resolve));
+    if (outcome==='success after hidden') {
+      await step;
+      await clock.advance(1_200);
+      visibility.visibilityState='visible';
+      visibility.dispatchEvent(new Event('visibilitychange'));
+      eventTarget.dispatchEvent(new Event('focus'));
+      await clock.advance(1_200);
+      slow.resolve({succeeded:['wanjia']});
+    } else slow.reject(new Error('network unavailable'));
+    await Promise.all([first,step]);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(calls.length,2);
+    assert.equal(controller.getStatus().phase,'idle');
+    assert.equal(clock.pending(),1);
+    controller.stop();
+  });
+}
+
+test('hiding during a reachability probe defers a cloud read until visible',async()=>{
+  const clock=makeClock(Date.parse('2026-12-20T01:00:58Z'));
+  const visibility=makeVisibility(),eventTarget=new EventTarget(),calls=[],probe=deferred();
+  let checks=0;
+  const c=createAutoRefreshController({clock,now:clock.now,visibility,eventTarget,jitterMs:0,alignToCloud:true,
+    checkConnection:()=>++checks===2 ? probe.promise : true,
+    refreshAll:async reason=>{calls.push([reason,visibility.visibilityState]);return {succeeded:['wanjia']}}});
+  c.start();
+  await c.refresh('startup');
+  const step=clock.advance(2000);
+  await new Promise(resolve=>setImmediate(resolve));
+  visibility.visibilityState='hidden';
+  probe.resolve(true);
+  await step;
+  assert.deepEqual(calls,[['startup','visible']]);
+  visibility.visibilityState='visible';
+  visibility.dispatchEvent(new Event('visibilitychange'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[['startup','visible'],['visibility','visible']]);
+  c.stop();
+});

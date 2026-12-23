@@ -13,7 +13,7 @@ function focusableDocument() {
   const eventTarget = new EventTarget();
   const trigger = { focusCalls: 0, focus() { this.focusCalls += 1; } };
   const input = { focusCalls: 0, focus() { this.focusCalls += 1; } };
-  const sheet = { contains: (target) => target === input };
+  const sheet = { focusCalls: 0, focus() { this.focusCalls++; }, contains: (target) => target === input };
   const document = {
     activeElement: trigger,
     addEventListener(type, listener) { listeners.set(type, [...(listeners.get(type) || []), listener]); },
@@ -27,7 +27,7 @@ function focusableDocument() {
     defaultView: eventTarget,
   };
   return {
-    document, eventTarget, trigger, input,
+    document, eventTarget, trigger, input, sheet,
     emit(type, event) { for (const listener of listeners.get(type) || []) listener(event); },
   };
 }
@@ -41,14 +41,15 @@ test('Task 1 open event is the single mobile sheet entry and keeps focus in the 
   app.start();
   browser.eventTarget.dispatchEvent(new Event('zos:open-ai-command'));
   assert.equal(app.viewModel().mobileAiSheetOpen, true);
-  assert.equal(browser.input.focusCalls, 1);
+  assert.equal(browser.sheet.focusCalls, 1);
 
   browser.emit('click', { target: { closest: (selector) => selector === '[data-mobile-ai-command]' ? browser.trigger : null } });
-  assert.equal(browser.input.focusCalls, 1);
+  assert.equal(browser.sheet.focusCalls, 1);
 
   browser.emit('focusin', { target: {} });
-  assert.equal(browser.input.focusCalls, 2);
+  assert.equal(browser.sheet.focusCalls, 2);
 
+  assert.equal(browser.input.focusCalls, 0);
   browser.emit('keydown', { key: 'Escape' });
   assert.equal(app.viewModel().mobileAiSheetOpen, false);
   assert.equal(browser.trigger.focusCalls, 1);

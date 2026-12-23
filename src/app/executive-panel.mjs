@@ -1,7 +1,8 @@
-import { COMPANIES, companyBatch } from './executive-facts.mjs?v=2.13.0';
-import { analysisRequest } from './executive-report.mjs?v=2.13.0';
-import { PANES, renderExecutive } from './executive-view.mjs?v=2.13.0';
-import { TREND_KEYS } from './executive-trends.mjs?v=2.13.0';
+import { safeAiErrorMessage } from './ai-error-messages.mjs?v=2.14.0';
+import { COMPANIES, companyBatch } from './executive-facts.mjs?v=2.14.0';
+import { analysisRequest } from './executive-report.mjs?v=2.14.0';
+import { PANES, renderExecutive } from './executive-view.mjs?v=2.14.0';
+import { TREND_KEYS } from './executive-trends.mjs?v=2.14.0';
 
 const empty=()=>({pane:'report',period:'day',metric:'huahuo.activeProjects',filter:'',limit:20,rows:[]});
 const elementKey=el=>el && [...el.attributes].filter(a=>a.name.startsWith('data-')).map(a=>a.name+'='+a.value).join('|');
@@ -124,9 +125,9 @@ export function createExecutivePanel({document,read,getTrend,getAI,navigate}) {
       const answer=response?.answer;
       if (typeof answer!=='string' || !answer.trim()) throw new Error('empty');
       state.ai={state:'answered',question,batch,answer:answer.trim().slice(0,4000)};
-    } catch {
+    } catch (error) {
       if (seq!==sequence || !dialog()?.open) return;
-      state.ai={state:'error',question,batch,answer:'AI 本次未返回有效结果。上方经营判断仍可查看，请稍后重试。'};
+      state.ai={state:'error',question,batch,answer:safeAiErrorMessage(error)+'上方经营判断仍可查看。'};
     } finally {
       if (seq===sequence) {
         pending=null;

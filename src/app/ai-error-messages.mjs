@@ -10,5 +10,6 @@ const SAFE_AI_MESSAGES = Object.freeze({
 });
 
 export function safeAiErrorMessage(error) {
-  return SAFE_AI_MESSAGES[String(error?.message || error || '')] || 'AI 暂时不可用，请稍后重试。';
+  const key = String(error?.message || error || '');
+  return Object.hasOwn(SAFE_AI_MESSAGES,key) ? SAFE_AI_MESSAGES[key] : 'AI 暂时不可用，请稍后重试。';
 }

@@ -1,6 +1,8 @@
 const DEFAULT_INTERVAL_MS = 15 * 60_000;
 const DEFAULT_FOREGROUND_STALE_MS = 5 * 60_000;
 const DEFAULT_STALE_MS = 30 * 60_000;
+// The cloud reader starts at :00/:15/:30/:45. Leave a minute for cache writes.
+const CLOUD_SETTLE_MS = 60_000;
 
 function clone(value) {
   return value == null ? value : structuredClone(value);
@@ -22,6 +24,7 @@ export function createAutoRefreshController({
   visibility = globalThis.document,
   clock = globalThis,
   intervalMs = DEFAULT_INTERVAL_MS,
+  alignToCloud = false,
   foregroundStaleMs = DEFAULT_FOREGROUND_STALE_MS,
   staleMs = DEFAULT_STALE_MS,
   jitterMs = 30_000,
@@ -50,9 +53,30 @@ export function createAutoRefreshController({
     onStatus(clone(status));
   }
 
+  const aligned = alignToCloud && intervalMs === DEFAULT_INTERVAL_MS;
+  const settledSlot = t => Math.floor((t - CLOUD_SETTLE_MS) / intervalMs) * intervalMs + CLOUD_SETTLE_MS;
+  // A slow response may finish after the boundary with the preceding batch.
+  // Compare request starts, not the time the last source finished.
+  function missedSlot() {
+    return aligned && (status.lastAttemptAt == null || Date.parse(status.lastAttemptAt) < settledSlot(now()));
+  }
+
   function intervalDelay() {
     const jitter = Math.max(0, Number(jitterMs) || 0);
-    return Math.max(0, intervalMs + (jitter ? Math.floor(random() * jitter) : 0));
+    const time = now();
+    const delay = aligned ? settledSlot(time) + intervalMs - time : intervalMs;
+    return Math.max(0, delay + (jitter ? Math.floor(random() * jitter) : 0));
+  }
+
+  async function catchUp(reason) {
+    const requestedGeneration = generation;
+    // The preceding read may finish (or fail) after this slot becomes due.
+    // A page may also have been hidden at the timer boundary.
+    if (active) {
+      try { await active; } catch { /* recheck the slot even after failure */ }
+    }
+    if (!started || generation !== requestedGeneration || visibility?.visibilityState === 'hidden') return;
+    if (missedSlot()) return refresh(reason);
   }
 
   function scheduleNext() {
@@ -63,7 +87,10 @@ export function createAutoRefreshController({
       if (scheduledGeneration !== generation) return;
       timer = null;
       if (visibility?.visibilityState !== 'hidden') {
-        try { await refresh('interval'); } catch { /* status already contains the safe failure */ }
+        try {
+          if (aligned) await catchUp('interval');
+          else await refresh('interval');
+        } catch { /* status already contains the safe failure */ }
       }
       if (scheduledGeneration === generation) scheduleNext();
     }, intervalDelay());
@@ -88,6 +115,8 @@ export function createAutoRefreshController({
         checkedSignal = offlineSignal;
         const reachable = checkConnection ? await checkConnection() : isOnline();
         if (requestedGeneration !== generation) return clone(status);
+        if (aligned && (reason === 'interval' || reason === 'visibility') &&
+            visibility?.visibilityState === 'hidden') return clone(status);
         if (!reachable) {
           publish({ phase: 'offline', reason, succeeded: [], failed: [] });
           return clone(status);
@@ -160,9 +189,17 @@ export function createAutoRefreshController({
   };
   const visibilityHandler = () => {
     if (visibility?.visibilityState !== 'visible') return;
-    if (connectionChanged || status.phase === 'offline' || lastSuccessMs == null || now() - lastSuccessMs >= foregroundStaleMs) {
+    if (missedSlot()) {
+      catchUp('visibility').catch(() => {});
+    } else if (connectionChanged || status.phase === 'offline' || lastSuccessMs == null || now() - lastSuccessMs >= foregroundStaleMs) {
       refresh('visibility').catch(() => {});
     }
+  };
+
+  const focusHandler = () => {
+    // Some windows regain focus without changing document visibility.
+    if (status.lastAttemptAt && now() - Date.parse(status.lastAttemptAt) < 30_000 && !missedSlot()) return;
+    visibilityHandler();
   };
 
   const pageRestored = (event) => {
@@ -175,6 +212,7 @@ export function createAutoRefreshController({
     eventTarget?.addEventListener?.('online', onlineHandler);
     eventTarget?.addEventListener?.('offline', offlineHandler);
     eventTarget?.addEventListener?.('pageshow', pageRestored);
+    if (aligned) eventTarget?.addEventListener?.('focus', focusHandler);
     visibility?.addEventListener?.('visibilitychange', visibilityHandler);
     scheduleNext();
   }
@@ -189,6 +227,7 @@ export function createAutoRefreshController({
     eventTarget?.removeEventListener?.('online', onlineHandler);
     eventTarget?.removeEventListener?.('offline', offlineHandler);
     eventTarget?.removeEventListener?.('pageshow', pageRestored);
+    if (aligned) eventTarget?.removeEventListener?.('focus', focusHandler);
     visibility?.removeEventListener?.('visibilitychange', visibilityHandler);
     if (timer != null) clock.clearTimeout(timer);
     timer = null;

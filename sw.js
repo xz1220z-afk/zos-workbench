@@ -1,8 +1,8 @@
-const CACHE_NAME = 'zos-workbench-v2.13.0';
+const CACHE_NAME = 'zos-workbench-v2.14.0';
 // Generated from the complete shell and this worker. Refresh with
 // node scripts/build-pwa.mjs --write after editing a browser asset.
-const SHELL_SHA256 = '67e01ba8439707c6fce7d45a2a1021239024b264518b49a543e1cdc5eb636dda';
-const BUILD_ID = '53b56aee5a48965bef3aa0f1f0c966e0ff0172e80978d078a86c545381a37d88';
+const SHELL_SHA256 = 'feace3cd0b9d0011538218d97f925e5f8441653b6b63ca78b3b803da6684f674';
+const BUILD_ID = '7d11aa06febee10e7edd352b8525243b72a2cb4e57ca3d8d069215ea96ba9258';
 const RELEASE_CACHE = CACHE_NAME + '-' + BUILD_ID;
 // Resolve from the service worker scope so the PWA works both at a domain root
 // and from a GitHub Pages project path such as /zos-workbench/.
@@ -10,17 +10,17 @@ const SHELL_PATHS = [
   './',
   'index.html',
   'manifest.json',
-  'assets/app.css?v=2.13.0',
-  'assets/sections.css?v=2.13.0',
-  'assets/midnight.css?v=2.13.0',
-  'assets/phosphor.css?v=2.13.0',
+  'assets/app.css?v=2.14.0',
+  'assets/sections.css?v=2.14.0',
+  'assets/midnight.css?v=2.14.0',
+  'assets/phosphor.css?v=2.14.0',
   'assets/midnight.png',
   'src/midnight.mjs',
-  'assets/studio.css?v=2.13.0',
-  'assets/studio-alerts.css?v=2.13.0',
-  'assets/studio-runs.css?v=2.13.0',
-  'assets/executive.css?v=2.13.0',
-  'assets/daylight.css?v=2.13.0',
+  'assets/studio.css?v=2.14.0',
+  'assets/studio-alerts.css?v=2.14.0',
+  'assets/studio-runs.css?v=2.14.0',
+  'assets/executive.css?v=2.14.0',
+  'assets/daylight.css?v=2.14.0',
   'src/app/appearance.mjs',
   'src/app/executive-facts.mjs',
   'src/app/executive-report.mjs',
@@ -34,8 +34,8 @@ const SHELL_PATHS = [
   'src/app/live-panel.mjs',
   'src/app/live-monitor.mjs',
   'src/app/remote-status-client.mjs',
-  'assets/live-panel.css?v=2.13.0',
-  'assets/live-summary.css?v=2.13.0',
+  'assets/live-panel.css?v=2.14.0',
+  'assets/live-summary.css?v=2.14.0',
   'src/app/studio-alerts.mjs',
 
   'src/data-model.mjs',
@@ -167,7 +167,7 @@ const SHELL_PATHS = [
   'icons/icon-maskable-512x512.png',
   'icons/apple-touch-icon.png'
 ].map(function(asset) {
-  return asset.endsWith('.mjs') ? `${asset}?v=2.13.0` : asset;
+  return asset.endsWith('.mjs') ? `${asset}?v=2.14.0` : asset;
 });
 const ASSETS_TO_CACHE = SHELL_PATHS.map(path => new URL(path, self.registration.scope).href);
 

@@ -48,7 +48,7 @@ test('morning shortcuts and confidential previews route to intelligence without 
     intelligenceSources:{...sources,intelligence_aihot:{state:'sampled',sampleCount:2,count:2}}});
   assert.match(container.innerHTML,/行业公开来源/);
   assert.match(container.innerHTML,/历史数据/);
-  assert.match(container.innerHTML,/75 分入选/);
+  assert.match(container.innerHTML,/精选门槛 75 分/);
   assert.match(container.innerHTML,/channel:public/);
   assert.doesNotMatch(container.innerHTML,/data-intelligence-status|data-intelligence-task-draft/);
 });

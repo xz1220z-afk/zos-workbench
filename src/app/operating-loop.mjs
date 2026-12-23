@@ -1,16 +1,16 @@
-import { priorDaySnapshots } from './executive-trends.mjs?v=2.13.0';
-import { dateKey } from './calendar-range.mjs?v=2.13.0';
-import { detectRisks } from '../risk-detector.mjs?v=2.13.0';
+import { priorDaySnapshots } from './executive-trends.mjs?v=2.14.0';
+import { dateKey } from './calendar-range.mjs?v=2.14.0';
+import { detectRisks } from '../risk-detector.mjs?v=2.14.0';
 import {
   isGeneratedProjectRisk, projectDecisionEvidence, reconcileDecisions, RISK_FOLLOW_UP,
-} from './decision-center.mjs?v=2.13.0';
-import { normalizeSourceFacts } from './source-evidence.mjs?v=2.13.0';
+} from './decision-center.mjs?v=2.14.0';
+import { normalizeSourceFacts } from './source-evidence.mjs?v=2.14.0';
 import {
   METRIC_CATALOG, actualMetrics, buildDailySnapshots, calculateGap, validateTarget,
-} from './targets.mjs?v=2.13.0';
-import { classifySourceHealth } from './source-health.mjs?v=2.13.0';
-import { generateCeoBrief, shouldGenerateBrief } from './daily-brief.mjs?v=2.13.0';
-import { humanText } from './value-utils.mjs?v=2.13.0';
+} from './targets.mjs?v=2.14.0';
+import { classifySourceHealth } from './source-health.mjs?v=2.14.0';
+import { generateCeoBrief, shouldGenerateBrief } from './daily-brief.mjs?v=2.14.0';
+import { humanText } from './value-utils.mjs?v=2.14.0';
 
 function required(value, name) {
   if (!value) throw new Error(`${name} is required`);
@@ -84,6 +84,13 @@ export function createOperatingLoop({
   return {
     getState() { return clone(state); },
 
+    // A committed sync is a complete collection, including remote removals.
+    replaceSyncedDecisions(decisions) {
+      if (!Array.isArray(decisions)) throw new TypeError('decisions must be an array');
+      state.decisions = clone(decisions);
+      return clone(state.decisions);
+    },
+
     updateDecision(decision) {
       const id = required(decision?.id, 'decision id');
       const index = state.decisions.findIndex((item) => item.id === id);
@@ -130,12 +137,17 @@ export function createOperatingLoop({
         throw error;
       }
 
+      // Missing coverage is not evidence of resolution. Only run detectors
+      // for supported sources with a current, validated record collection.
+      if (!['wanjia','huahuo'].includes(source)
+          || state.health.find(item => item.source === source)?.state !== 'synced'
+          || ['pending_sync','validation_failed','historical_snapshot'].includes(facts.dataStatus?.state)
+          || ['failed','pending'].includes(facts.dataStatus?.validation)
+          || !(Array.isArray(facts.records) || Array.isArray(facts.records?.records))) return clone(facts);
       const sourceRecords = Array.isArray(facts.records)
         ? facts.records
         : (Array.isArray(facts.records?.records) ? facts.records.records : []);
-      const sourceRisks = ['wanjia', 'huahuo'].includes(source)
-        ? detectRisks(sourceRecords, source, { asOf: new Date(now()) })
-        : [];
+      const sourceRisks = detectRisks(sourceRecords, source, { asOf: new Date(now()) });
       const existingForSource = state.decisions.filter((item) => item.source === source);
       const otherSources = state.decisions.filter((item) => item.source !== source);
       // Complete project coverage still cannot prove the status of linked
@@ -147,8 +159,9 @@ export function createOperatingLoop({
         decisionItems(source, sourceRecords, sourceRisks),
         {
           now: now(), deviceId, sourceCoverage,
-          preserveDecision: item => source === 'huahuo'
-            && (!isGeneratedProjectRisk(item) || item.requiresCeoDecision != null || Boolean(item.decisionScope)),
+          preserveDecision: item => item.requiresCeoDecision != null || Boolean(item.decisionScope)
+            || item.recommendedAction !== RISK_FOLLOW_UP
+            || (source === 'huahuo' && !isGeneratedProjectRisk(item)),
         },
       );
       state.decisions = [...otherSources, ...reconciled].sort((left, right) => left.id.localeCompare(right.id, 'zh-CN'));

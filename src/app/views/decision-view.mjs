@@ -1,7 +1,8 @@
-import { escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.13.0';
-import { humanText } from '../value-utils.mjs?v=2.13.0';
-import { classifyDecision, partitionDecisions } from '../decision-center.mjs?v=2.13.0';
-import { COMPANY_COCKPIT_CONFIG } from '../company-cockpit.mjs?v=2.13.0';
+import { activityWatch } from '../executive-facts.mjs?v=2.14.0';
+import { escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.14.0';
+import { humanText } from '../value-utils.mjs?v=2.14.0';
+import { classifyDecision, partitionDecisions } from '../decision-center.mjs?v=2.14.0';
+import { COMPANY_COCKPIT_CONFIG } from '../company-cockpit.mjs?v=2.14.0';
 
 export { VIEW_STATES };
 
@@ -151,6 +152,10 @@ export function render(container, viewModel = {}) {
     ...(viewModel.decisionUi || {}),
   };
   const queues = partitionDecisions(decisions);
+  const watch = activityWatch(viewModel);
+  const refunds = watch.flagged.filter(row => /高退款/.test(String(row.anomalyFlag || ''))).length;
+  const pendingRelease = queues.history.filter(item => item.status === 'pending_resolution').length;
+  const historyTitle = pendingRelease ? '解除确认与历史' : '已归档历史';
   const pendingReview = queues.followUp.filter(item => item.verificationReason).length;
   const filtered = {
     ceo: queues.ceo.filter((item) => matchesFilters(item, ui)),
@@ -165,8 +170,9 @@ export function render(container, viewModel = {}) {
       <section class="decision-center-summary v14-kpi-grid">
         <button type="button" data-decision-jump="ceo"><span>需要你决定</span><strong>${queues.ceo.length}</strong><small>价格、回款、资源与重大交付</small></button>
         <button type="button" data-decision-jump="owner"><span>负责人跟进</span><strong>${queues.followUp.length}</strong><small>${pendingReview ? `其中 ${pendingReview} 条待复核` : '不占用 CEO 决策提醒'}</small></button>
-        <button type="button" data-decision-jump="history"><span>已归档历史</span><strong>查看</strong><small>${queues.history.length ? `共 ${queues.history.length} 条，不占用待办` : '暂无历史记录'}</small></button>
+        <button type="button" data-decision-jump="history"><span>${historyTitle}</span><strong>${pendingRelease || "查看"}</strong><small>${pendingRelease ? "条待确认解除，未计入决策" : queues.history.length ? `共 ${queues.history.length} 条，不占用待办` : '暂无历史记录'}</small></button>
       </section>
+      ${watch.flagged.length ? `<aside class="v13-panel decision-inline-note"><strong>万嘉 · ${escapeHtml(watch.date)} 经营提醒</strong><p>本批 ${watch.flagged.length} 家有风险标记${refunds ? '，其中 ' + refunds + ' 家涉及高退款' : ''}。请先核对原始标记，未自动计入待我决策。</p><button type="button" class="v13-action" data-page="local-life">查看万嘉</button></aside>` : ''}
       <section class="decision-toolbar" aria-label="决策筛选">
         <input type="search" data-decision-search value="${escapeHtml(ui.search)}" placeholder="搜索事实、建议或来源">
         <select data-decision-filter="company"><option value="all">全部公司</option>${['wanjia', 'huahuo', 'lingli', 'projects'].map((value) => `<option value="${value}" ${ui.company === value ? 'selected' : ''}>${escapeHtml(SOURCE_LABELS[value])}</option>`).join('')}</select>
@@ -175,7 +181,7 @@ export function render(container, viewModel = {}) {
       ${selectedIds.size ? `<section class="decision-batch-bar" aria-label="批量处理"><strong>已选择 ${selectedIds.size} 条</strong><div><button class="v13-action v13-action-primary" type="button" data-decision-batch="review_history" ${ui.batchBusy ? 'disabled' : ''}>标记已复核</button><button class="v13-action" type="button" data-decision-batch="reopen" ${ui.batchBusy ? 'disabled' : ''}>批量重新打开</button><button class="v13-action v13-action-quiet" type="button" data-decision-selection-clear>取消选择</button></div>${ui.batchError ? `<p role="alert">${escapeHtml(ui.batchError)}</p>` : ''}</section>` : ''}
       ${section('需要你决定', queues.ceo.length, filtered.ceo, 'ceo', '只保留真正需要你拍板的事项。', filtered.ceo.length, selectedIds)}
       ${section('负责人跟进', queues.followUp.length, visibleFollowUp, 'owner', pendingReview ? '待复核事项保留原记录，核实后可转回待我决策。' : '由负责人推进，可随时转回你拍板。', filtered.followUp.length, selectedIds)}
-      ${section('已归档历史', queues.history.length, visibleHistory, 'history', '来源变化和已处理记录会保留在这里，不进入待我决策或提醒。', filtered.history.length, selectedIds)}
+      ${section(historyTitle, queues.history.length, visibleHistory, 'history', pendingRelease ? `其中 ${pendingRelease} 条待确认解除。可按状态筛选，核对来源后再处理。` : '来源变化和已处理记录会保留在这里，不进入待我决策或提醒。', filtered.history.length, selectedIds)}
     </div>
     ${drawer(decisions, ui)}
     ${ui.undo ? `<div class="decision-undo-toast" role="status"><span>${escapeHtml(humanText(ui.undo.message, '处理已保存'))}</span><button class="v13-action" type="button" data-decision-undo>撤销</button></div>` : ''}

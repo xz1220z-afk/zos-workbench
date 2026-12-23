@@ -1,10 +1,10 @@
-import { liveSummary } from './live-monitor.mjs?v=2.13.0';
-import { operatingRisks, activityWatch, deliveryWatch } from './executive-facts.mjs?v=2.13.0';
-import { formatBeijingReadTime } from './value-utils.mjs?v=2.13.0';
-import { homeAppearsOffline } from './homepage-presence.mjs?v=2.13.0';
-import { escapeHtml } from './views/view-utils.mjs?v=2.13.0';
-import { overdueDeadline } from './views/task-view.mjs?v=2.13.0';
-import { buildRunBoard } from './studio-runs.mjs?v=2.13.0';
+import { liveSummary } from './live-monitor.mjs?v=2.14.0';
+import { operatingRisks, activityWatch, deliveryWatch } from './executive-facts.mjs?v=2.14.0';
+import { formatBeijingReadTime } from './value-utils.mjs?v=2.14.0';
+import { homeAppearsOffline } from './homepage-presence.mjs?v=2.14.0';
+import { escapeHtml } from './views/view-utils.mjs?v=2.14.0';
+import { overdueDeadline } from './views/task-view.mjs?v=2.14.0';
+import { buildRunBoard } from './studio-runs.mjs?v=2.14.0';
 
 const CATEGORIES = { all: '全部', business:'经营', data: '来源', tasks: '逾期', automation: '自动化', sync: '同步' };
 const SEVERITY = { critical: '优先处理', warning: '需关注', waiting: '待核验' };
@@ -323,6 +323,52 @@ function liveNotes(model, result, active) {
     </div>`;
 }
 
+function syncProgress(model, active, result) {
+  if (!['all','data','sync'].includes(active)) return '';
+  const now = instant(model.runNow);
+  const auto = model.autoRefresh || {};
+  const step = (label, state, detail, tone = 'wait') =>
+    `<div class="sync-step" data-tone="${tone}"><strong>${label}</strong><span class="sync-stage">${state}</span><small>${detail}</small></div>`;
+  function read(key) {
+    const source = model.sources?.[key] || {};
+    const health = rows(model.health).filter(item => item.source === key)
+      .sort((a,b) => instant(b.checkedAt) - instant(a.checkedAt))[0] || source.health;
+    const at = instant(source.fetchedAt) || instant(health?.lastSuccessAt);
+    const day = source.dataStatus?.dataDate;
+    const count = key === 'wanjia' ? source.dataStatus?.latestRecordCount : health?.recordCount;
+    const known = Number.isSafeInteger(count) && count >= 0;
+    const issue = result.items.some(item => item.id === 'session' || item.source === key || item.source === 'all');
+    const state = homeAppearsOffline(model) ? '离线' : auto.phase === 'refreshing' ? '读取中'
+      : issue ? '需核查' : !at || !now || at > now || at > 8640000000000000 ? '待核验'
+      : now-at >= 1800000 ? '读取已过期'
+      : health?.state === 'synced' || rows(auto.succeeded).includes(key) ? '已读取' : '待核验';
+    const detail = [validDay(day) ? '业务日 '+day : '业务日待核验',
+      known ? count+' 条' : '数量待核验',
+      at > 0 && at <= now && at <= 8640000000000000 ? '读取 '+shortTime(at) : '时间待核验'].join(' · ');
+    return {day, count, known, state, detail, source};
+  }
+  const wj = read('wanjia');
+  const proof = wj.source.syncProof || {};
+  const same = validDay(wj.day) && validDay(model.today) && wj.day <= model.today && proof.day === wj.day && proof.matchingBatch === true;
+  const evidence = (label, verified, owner, detail = '已核验') =>
+    step(label, same && verified ? detail : '待核验', owner, same && verified ? 'ok' : 'wait');
+  const checked = wj.known && wj.count > 0 && proof.verifiedTotal === wj.count;
+  const sourceStep = (label, item) => step(label, item.state, item.detail,
+    item.state === '已读取' ? 'ok' : item.state === '需核查' ? 'warn' : 'wait');
+  const complete = same && checked && proof.scopeVerified === true && proof.screenIndex === true &&
+    proof.fileVerified === true && wj.state === '已读取';
+  return `<details class="sync-chain"${active === 'all' ? '' : ' open'}>
+    <summary>业务同步 · 万嘉 ${complete ? '同批次已核验' : '同批次待核验'}</summary>
+    <div class="sync-grid">
+      ${evidence('林客导出',proof.scopeVerified === true,'万嘉 · 核对主体和日期')}
+      ${evidence('截图留证',proof.screenIndex === true,'采集端 · 核对截图')}
+      ${evidence('文件下载',proof.fileVerified === true,'采集端 · 核对文件')}
+      ${evidence('飞书回读',checked,'万嘉 · 逐条比对'+(same && Number.isSafeInteger(proof.excluded) && proof.excluded >= 0 ? ' · 隔离 '+proof.excluded+' 条' : ''),checked ? wj.count+' 条一致' : '')}
+      ${sourceStep('万嘉 · ZOS 刷新',wj)}
+      ${['huahuo','lingli','projects'].map(key => sourceStep(SOURCES[key], read(key))).join('')}
+    </div><p>读取时间为北京时间。上游凭据缺失时，仅确认工作台读取状态。</p></details>`;
+}
+
 export function renderAlerts(model = {}, filter = 'all') {
   const result = buildAlerts(model);
   const active = Object.hasOwn(CATEGORIES, filter) ? filter : 'all';
@@ -354,6 +400,7 @@ export function renderAlerts(model = {}, filter = 'all') {
     ${active==='business'?'<p class="studio-alert-scope">'+escapeHtml(dueNote)+'<button type="button" data-exec-company="huahuo">查看项目</button><br>万嘉需有连续四天的日数据，首日有支付、随后三天为零才提示回访。<button type="button" data-exec-watch>查看覆盖情况</button></p>':''}
     ${active === 'automation' && !result.live ? '<p class="studio-alert-scope">检查已载入的 Agent 运行记录和提醒排程。独立定时任务需另查执行日志。</p>' : ''}
     ${content}
+    ${syncProgress(model,active,result)}
     ${liveNotes(model,result,active)}
   </section>`;
 }

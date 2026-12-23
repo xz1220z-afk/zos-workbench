@@ -1,11 +1,12 @@
-import { composeHome } from '../studio-home.mjs?v=2.13.0';
-import { buildRunBoard } from '../studio-runs.mjs?v=2.13.0';
-import { deskHeader, highlightModules, renderCompanyOverviewHtml } from './dashboard-view.mjs?v=2.13.0';
-import { buildWorkHomepagePresence, DECISION_SOURCES, homeDataUnverified, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.13.0';
-import { escapeHtml } from './view-utils.mjs?v=2.13.0';
-import { partitionDecisions } from '../decision-center.mjs?v=2.13.0';
-import { todayWorkEvents } from '../calendar-center.mjs?v=2.13.0';
-import { buildMobileDashboard } from '../mobile-dashboard.mjs?v=2.13.0';
+import { digestHeadline } from '../industry-digest.mjs?v=2.14.0';
+import { composeHome } from '../studio-home.mjs?v=2.14.0';
+import { buildRunBoard } from '../studio-runs.mjs?v=2.14.0';
+import { deskHeader, highlightModules, renderCompanyOverviewHtml } from './dashboard-view.mjs?v=2.14.0';
+import { buildWorkHomepagePresence, DECISION_SOURCES, homeDataUnverified, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.14.0';
+import { escapeHtml } from './view-utils.mjs?v=2.14.0';
+import { partitionDecisions } from '../decision-center.mjs?v=2.14.0';
+import { todayWorkEvents } from '../calendar-center.mjs?v=2.14.0';
+import { buildMobileDashboard } from '../mobile-dashboard.mjs?v=2.14.0';
 
 function count(items) { return Array.isArray(items) ? items.length : 0; }
 
@@ -22,8 +23,11 @@ function renderMobileSections(sections, unverified, viewModel) {
   const cards = sections.filter(section => section.id !== 'calendar').map((section) => {
     const isCompanies = section.id === 'companies';
     const sectionUnverified = needsVerification[section.id];
-    const countLabel = isCompanies ? '' : `<strong>${sectionUnverified ? '待核验' : section.count}</strong>`;
-    const detail = sectionUnverified ? '请查看来源状态。'
+    const value = section.id === 'intelligence' ? '今日必看 '+section.count+' 条' : section.count;
+    const countLabel = isCompanies ? '' : `<strong>${sectionUnverified ? '待核验' : value}</strong>`;
+    const detail = section.id === 'intelligence' && viewModel.dailyIndustry && !sectionUnverified
+      ? escapeHtml(digestHeadline(viewModel.dailyIndustry))
+      : sectionUnverified ? '请查看来源状态。'
       : section.count ? `有 ${section.count} 项需要查看。` : '当前没有需要处理的事项。';
     const body = isCompanies ? `<div class="company-overview">${renderCompanyOverviewHtml(viewModel)}</div>` : `<p>${detail}</p>`;
     const action = isCompanies ? '' : `<button class="v13-action" data-page="${section.pageId}">查看${SECTION_LABELS[section.id]}</button>`;

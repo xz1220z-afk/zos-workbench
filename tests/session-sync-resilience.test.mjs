@@ -293,3 +293,26 @@ test('a broken socket during token renewal reconnects with the verified token wi
   assert.equal(sockets[1].last.payload.access_token, 'renewed');
   channel.stop();
 });
+
+test('a phone decision reaches both the live queue and the next ERP reconciliation without a second upload', async () => {
+  let snapshot = { collections: {decisions: []}, tombstones: [] };
+  let shown;
+  const record = {...live, source:'wanjia', sourceRecordId:'m', category:'high_risk', status:'approved'};
+  const runtime = await createBrowserOperatingRuntime({
+    storage: storage(), deviceId: 'tab', ownerUserId: userId, ownerAccessToken: async () => 'fixture',
+    store: {load: () => snapshot, loadBaseRevisions: () => ({}), saveBaseRevisions() {},
+      replaceSnapshot: state => { snapshot = state; }},
+    onSyncedDecisions: rows => { shown = rows; },
+    fetchImpl: async (_url, options) => {
+      assert.notEqual(options.method, 'POST');
+      return new Response(JSON.stringify([{...cloud(record,'decisions'),id:'row-1'}]));
+    },
+  });
+  try {
+    await runtime.syncController.sync('realtime');
+    assert.deepEqual(shown,[record]);
+    shown.pop();
+    assert.deepEqual(runtime.operatingLoop.getState().decisions,[record]);
+    assert.deepEqual(snapshot.collections.decisions,[record]);
+  } finally { runtime.syncController.stop(); }
+});

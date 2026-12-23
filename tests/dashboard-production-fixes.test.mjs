@@ -53,7 +53,9 @@ test('decision surfaces separate CEO choices from owner follow-up and resolved h
   renderDecisions(center, { state: 'ready', decisions });
   assert.match(center.innerHTML, /需要你决定[\s\S]*1/);
   assert.match(center.innerHTML, /负责人跟进[\s\S]*1/);
-  assert.match(center.innerHTML, /已归档历史[\s\S]*1/);
+  assert.match(center.innerHTML, /解除确认与历史<\/span><strong>1<\/strong>/);
+  assert.match(center.innerHTML, /其中 1 条待确认解除/);
+  assert.doesNotMatch(center.innerHTML, /已归档历史/);
   assert.match(center.innerHTML, /data-decision-action="approve"/);
   assert.match(center.innerHTML, /data-decision-action="delegate"/);
   assert.match(center.innerHTML, /data-decision-action="defer"/);
@@ -190,4 +192,18 @@ test('home uses a validated complete-day snapshot rather than zero from an empty
   assert.match(container.innerHTML, /万嘉网络<\/span><strong>¥20\.10<\/strong>.*最近批次支付 GMV.*数据截至 2026-12-09/);
   render(container, { today: '2026-12-10', sources: { wanjia: { ...source, dataStatus: { ...status, latestRecordCount: 3 } } } });
   assert.match(container.innerHTML, /万嘉网络<\/span><strong>待核验<\/strong>/);
+});
+
+test('dated ERP flags are separate from CEO decisions and suppressed for incomplete batches', () => {
+  const dataDate = '2026-12-22';
+  const records = ['高退款','零核销且高退款','零GMV'].map((anomalyFlag,i) => ({merchantId:String(i),dataDate,riskLevel:'高',anomalyFlag}));
+  const wanjia = {dataStatus:{dataDate,state:'historical_snapshot',validation:'passed',latestRecordCount:3},latestSnapshot:{dataDate,records}};
+  const model = {today:'2026-12-23',sources:{wanjia},decisions:[],state:'ready'};
+  const center = {};
+  renderDecisions(center,model);
+  assert.match(center.innerHTML,/3 家有风险标记，其中 2 家涉及高退款/);
+  assert.match(center.innerHTML,/需要你决定<\/span><strong>0/);
+  wanjia.dataStatus.latestRecordCount++;
+  renderDecisions(center,model);
+  assert.doesNotMatch(center.innerHTML,/经营提醒/);
 });

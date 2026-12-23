@@ -1,6 +1,6 @@
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.13.0';
-import { sixSections, digestHeadline, latestFeishuCapture } from '../industry-digest.mjs?v=2.13.0';
-import { inIntelligenceWindow } from '../intelligence-center.mjs?v=2.13.0';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.14.0';
+import { sixSections, digestHeadline, latestFeishuCapture } from '../industry-digest.mjs?v=2.14.0';
+import { inIntelligenceWindow } from '../intelligence-center.mjs?v=2.14.0';
 
 const COMPANY_LABELS = { wanjia: '万嘉', huahuo: '花火', lingli: '玲丽', ceo: 'CEO' };
 const SOURCE_LABELS = {
@@ -184,17 +184,22 @@ function operatingEdition(digest, preview, priceSource, decisions) {
   const empty=msg=>'<p class="six-empty">'+(digest.incomplete?'部分来源待核验，待补齐后再确认。':msg)+'</p>';
   const group=(n,title,count,body)=>`<section class="six-section" data-brief-section="${n}">
     <h3><i>${n}</i>${title}<small>${count}</small></h3>${body}</section>`;
-  const heading=x=>x.urgent?(x.days===0?'活动就在今天':'距活动 '+x.days+' 天'):x.topic;
+  const heading=x=>x.urgent?(x.days===0?'活动在今天':'距活动 '+x.days+' 天'):x.topic;
   const story=x=>`<div class="six-card" aria-label="${escapeHtml(company(x))}">
     <div class="six-brand">${escapeHtml(company(x))}${x.urgent?' · '+escapeHtml(heading(x)):''}</div>
     ${operatingStory(x,x.tracked?'watch':'today',preview)}
     ${!x.tracked&&x.suggestedAction?'<p class="business-followup">'+businessOwner(x)+escapeHtml(x.suggestedAction)+'</p>':''}</div>`;
   const grid=(list,msg)=>list.length?'<div class="six-grid">'+list.map(story).join('')+'</div>':empty(msg);
   const must=m.must.map(x=>`<div class="six-lead">
-    <small>${escapeHtml(company(x))} · ${x.tracked?'临期提醒':'24 小时精选'} · ${escapeHtml(heading(x))} · ${escapeHtml(x.score)} 分</small>
+    <small>${escapeHtml(company(x))} · ${x.tracked?'临期提醒':'24 小时精选'} · ${escapeHtml(heading(x))} · <span class="brief-value">${escapeHtml(x.score)} 分</span></small>
     <h4>${escapeHtml(x.title)}</h4><p>${escapeHtml(x.suggestedAction||x.impactAnalysis||'')}</p></div>`).join('');
   const counts=BUSINESS_IDS.map(id=>`<span aria-label="${COMPANY_LABELS[id]}">${COMPANY_LABELS[id]} ${m.all.filter(x=>x.relevantCompanies?.includes(id)).length}</span>`).join('');
-  const otherFresh=m.other.filter(x=>!x.tracked);
+  const leads=new Set(m.must.map(x=>x.externalId));
+  const otherFresh=m.other.filter(x=>!x.tracked && !leads.has(x.externalId));
+  const reminderCount=m.must.filter(x=>x.urgent && x.tracked).length;
+  const editionNote=!digest.incomplete && !digest.total && reminderCount
+    ? (digest.preview?'预览暂无新增精选':'本期无新增精选')+'，提醒来自七日跟踪'
+    : '近 24 小时精选与跟踪提醒分列，今日必看最多 3 条';
   const extra=m.other.filter(x=>x.tracked);
   const index=m.watch.map(x=>`<li>${escapeHtml(company(x))} · ${escapeHtml(x.title)} <b>${escapeHtml(x.score)} 分</b></li>`).join('');
   const follow=m.watch.length?`<details class="market-more"><summary>展开七日索引${extra.length?'及另外 '+extra.length+' 条跟踪':''}</summary>
@@ -203,9 +208,9 @@ function operatingEdition(digest, preview, priceSource, decisions) {
   const appendix=priceSource?BUSINESS_IDS.map(id=>priceNotes(id,priceSource)).join(''):'';
   const decisionsHtml=m.approval.map(d=>`<div class="six-card"><h4>${escapeHtml(d.question)}</h4><p>${escapeHtml(d.options.filter(o=>typeof o==='string').join(' / '))}</p><button class="v13-action" data-page="decisions">查看待决策</button></div>`).join('');
   return `<section class="operating-edition six-edition" aria-label="行业晨报">
-    <header><div><small>${escapeHtml(digest.day)} · 北京时间 · 07:30 截稿 · ${escapeHtml(when)}${preview?' · 本地只读':''}</small>
-    <h2>${escapeHtml(digest.incomplete && !digest.total?'07:30 行业晨报 · 0 条精选':digestHeadline(digest))}</h2>${digest.incomplete&&!digest.total?'<small>出刊时部分来源待核验</small>':''}<div class="six-counts">${counts}</div></div>
-    <p>近 7 日跟踪 ${m.watch.length} 条 · 经营分达到 75 分入选<br>必看与跟踪可能重合，不重复计数</p></header>
+    <header><div><small>${escapeHtml(digest.day)} · 北京时间 · 07:30 截稿 <span class="brief-time">${escapeHtml(when)}</span>${preview?' · 本地只读':''}</small>
+    <h2>${escapeHtml(digestHeadline(digest))}</h2><div class="six-counts">${counts}</div></div>
+    <p>近 7 日跟踪 ${m.watch.length} 条 · 精选门槛 75 分<br>${editionNote}</p></header>
     ${group('01','今日必看',m.must.length+' 条',(must||empty('暂无高优先级事项'))+(otherFresh.length?'<details class="market-more"><summary>全部其他精选 · '+otherFresh.length+'</summary>'+grid(otherFresh)+'</details>':''))}
     ${group('02','同行动态',m.peer.length+' 条',grid(m.peer,'暂无已核实的同行动态'))}
     ${group('03','本地商机',m.local.length+' 条',grid(m.local,'暂无日期明确的本地商机'))}

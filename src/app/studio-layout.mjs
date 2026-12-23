@@ -15,6 +15,9 @@ export function normalizeLayout(raw) {
 
 export function changeLayout(raw, action, id) {
   const next = normalizeLayout(raw);
+  if (action === 'business') return normalizeLayout({order:['companies','insights','alerts','runs','brief','agenda']});
+  if (action === 'execution') return normalizeLayout({order:['brief','agenda','alerts','runs','companies','insights']});
+  if (action === 'minimal') return normalizeLayout({hidden:['agenda','brief','insights']});
   if (action === 'reset') return normalizeLayout();
   if (!allowed(id)) return next;
   const { order, hidden } = next;
@@ -102,7 +105,12 @@ export function createLayoutEditor({document, storage, owner, render}) {
       <div class="exec-segment" role="group" aria-label="外观">
         ${[['auto','跟随系统'],['light','浅色'],['dark','深色']].map(([mode,title])=>
           `<button type="button" data-appearance="${mode}" aria-pressed="${(document.documentElement?.dataset?.appearanceMode || 'auto')===mode}">${studioIcon({auto:'auto',light:'sun',dark:'moon'}[mode])}${title}</button>`).join('')}
-      </div><p>外观即时生效。用箭头调整顺序，开关控制显示。</p>
+      </div><p>外观即时生效。选择起始布局，再调整模块顺序与显示。</p>
+      <div class="layout-presets" role="group" aria-label="起始布局">
+        <button type="button" data-layout-action="business">经营优先</button>
+        <button type="button" data-layout-action="execution">执行优先</button>
+        <button type="button" data-layout-action="minimal">精简视图</button>
+      </div>
       <ol aria-label="首页模块顺序"></ol>
       <output aria-live="polite"></output>
       <footer><button type="button" data-layout-action="reset">恢复默认</button>
@@ -149,7 +157,8 @@ export function createLayoutEditor({document, storage, owner, render}) {
     }
     const id = button.dataset.module;
     draft = changeLayout(draft, action, id);
-    const message = action === 'reset' ? '已恢复默认顺序，保存后生效。'
+    const message = ['business','execution','minimal'].includes(action) ? '已选'+button.textContent+'，保存后生效。'
+      : action === 'reset' ? '已恢复默认顺序，保存后生效。'
       : action === 'toggle' ? `${HOME_MODULES[id]}已${draft.hidden.includes(id) ? '隐藏' : '显示'}`
       : `${HOME_MODULES[id]}已移到第 ${draft.order.indexOf(id) + 1} 位`;
     paint(dialog, message, action, id);

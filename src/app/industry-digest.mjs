@@ -1,11 +1,11 @@
-import { buildOperatingBrief as rankBrief } from './operating-relevance.mjs?v=2.13.0';
-import { morningWindow } from './morning-brief.mjs?v=2.13.0';
+import { buildOperatingBrief as rankBrief } from './operating-relevance.mjs?v=2.14.0';
+import { morningWindow } from './morning-brief.mjs?v=2.14.0';
 
 const visible = source => source?.state === 'synced' || source?.state === 'sampled';
 const tick = value => value ? Date.parse(value) : NaN;
 
 // Viewing an edition never creates it. Only a saved issue confirms automatic generation.
-export function industryDigest({items=[],sources={},now,fetchedAt,state,edition}={}) {
+export function industryDigest({items=[],sources={},now,fetchedAt,state,edition,refreshing=false}={}) {
   const at = tick(now);
   const slot = morningWindow(at);
   if (!slot) return null;
@@ -36,7 +36,7 @@ export function industryDigest({items=[],sources={},now,fetchedAt,state,edition}
   // No date fallback for older imports or future stories.
   const brief = rankBrief(items, { now:new Date(end).toISOString(), projected:local });
   const historical = !actionable || !brief || brief.state==='unverified';
-  return {...brief, day, end:new Date(end).toISOString(), preview:at<cutoff || awaiting, awaiting, unavailable:awaiting && edition?.state!=='pending', local,
+  return {...brief, day, end:new Date(end).toISOString(), preview:at<cutoff || awaiting, awaiting, refreshing, unavailable:awaiting && edition?.state!=='pending', local,
     historical, incomplete:failed || channels.length<2, any:items.length>0};
 }
 
@@ -52,13 +52,21 @@ export function latestFeishuCapture(items=[],sources={}) {
 
 export function digestHeadline(digest) {
   if (!digest) return '';
+  if (digest.awaiting && digest.refreshing) return '正在核对今日晨报';
   if (digest.unavailable) return '行业晨报生成状态待核验';
   if (digest.awaiting) return '07:30 行业晨报待生成';
   if (digest.historical) return '行业晨报待核验';
   const prefix=digest.preview ? '行业晨报预览' : '07:30 行业晨报';
   if (!digest.total && digest.incomplete) return prefix+' · 部分来源待核验';
-  const count=digest.total ? digest.total+' 条精选' : '暂无达标情报';
-  return prefix+' · '+count + (digest.incomplete?' · 部分来源':'');
+  const groups=digest.operating ? sixSections(digest) : null;
+  const must=groups?.must.length || 0;
+  const reminders=groups?.must.filter(x=>x.tracked && x.urgent).length || 0;
+  if (!digest.total) {
+    if (reminders) return prefix+' · 临期提醒 '+reminders+' 条';
+    if (groups?.watch.length) return prefix+' · 七日跟踪 '+groups.watch.length+' 条';
+    return prefix+' · 暂无新增精选';
+  }
+  return prefix+' · '+digest.total+' 条精选'+(must?' · 必看 '+must+' 条':'')+(digest.incomplete?' · 部分来源待核验':'');
 }
 
 // Pure projection of the owner's visible edition. Dates are Beijing calendar days.

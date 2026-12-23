@@ -1,5 +1,5 @@
-import { REMOTE_MESSAGES, safeLabel } from './live-monitor.mjs?v=2.13.0';
-import { escapeHtml } from './views/view-utils.mjs?v=2.13.0';
+import { REMOTE_MESSAGES, safeLabel } from './live-monitor.mjs?v=2.14.0';
+import { escapeHtml } from './views/view-utils.mjs?v=2.14.0';
 
 const PROVIDERS = { codex: 'Codex', hermes: 'Hermes' };
 const STATES = {
@@ -221,6 +221,7 @@ export function renderLivePanel(model = {}) {
       <button type="button" data-live-provider="all" aria-pressed="${provider === 'all'}">全部来源</button>
       ${sources.map(entry => providerButton(entry, provider)).join('')}
     </div>
+    ${readable ? `<div class="agent-outcomes"><div class="agent-outcome" data-tone="warn"><span>当前失败</span><b>${matches('failed').length || (complete ? 0 : '—')}</b><small>执行端核查原因</small></div><div class="agent-outcome" data-tone="wait"><span>待处理</span><b>${matches('waiting').length || (complete ? 0 : '—')}</b><small>负责人确认</small></div><div class="agent-outcome" data-tone="wait"><span>缺少回报</span><b>${matches('unreported').length || (complete ? 0 : '—')}</b><small>Codex 核对调度</small></div></div>` : ''}
     ${readable ? `<div class="live-filters" role="group" aria-label="筛选运行状态">${filters}</div>` : ''}
     ${rows.length && Object.hasOwn(hints,filter) ? `<p class="live-hint">${hints[filter]}</p>` : ''}
     ${['paused','recurring','expired'].includes(filter) ? pauseBreakdown(rows) : ''}

@@ -123,3 +123,23 @@ test('operating loop expands nested source records and regenerates today brief w
   assert.match(brief.sections.todayTop3[1].title, /^测试商家：超过 7 天未更新/);
   assert.notEqual(brief.id, 'daily-brief:2026-08-02:old', 'the regenerated brief must be returned instead of the stale first brief');
 });
+
+test('automatic refresh recalculates current risks without clearing manual decisions or trusting stale data',async()=>{
+  const manual = {id:'wanjia:a:review',source:'wanjia',sourceRecordId:'a',category:'review',status:'open'};
+  let facts = business.wanjia;
+  const loop = createOperatingLoop({ userId:'owner',deviceId:'mac',now:()=>now,approvalClient:{},
+    initialState:{decisions:[manual]},refreshBusiness:async()=>facts });
+  await loop.refresh('wanjia');
+  const before = loop.getState().decisions;
+  assert.equal(before.length,2);
+  const clean = {...facts,records:[],health:{lastSuccessAt:now,coverageComplete:true,recordCount:0}};
+  for (facts of [{...clean,health:{...clean.health,state:'stale'}},
+    {...clean, dataStatus:{validation:'failed'}}, {...clean,dataStatus:{state:'historical_snapshot',validation:'passed'}}, {...clean,dataStatus:{validation:'pending'}}, {...clean,records:null}]) {
+    await loop.refresh('wanjia');
+    assert.deepEqual(loop.getState().decisions,before);
+  }
+  facts = clean;
+  await loop.refresh('wanjia');
+  assert.deepEqual(loop.getState().decisions.find(item=>item.id===manual.id),manual);
+  assert.equal(loop.getState().decisions.find(item=>item.id!==manual.id).status,'pending_resolution');
+});

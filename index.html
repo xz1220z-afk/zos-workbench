@@ -12,24 +12,24 @@
 <meta name="application-name" content="ZOS"/>
 <script data-local-file-redirect>
 if (window.location.protocol === 'file:') {
-  window.location.replace('https://xz1220z-afk.github.io/zos-workbench/?v=2.13.0' + window.location.hash);
+  window.location.replace('https://xz1220z-afk.github.io/zos-workbench/?v=2.14.0' + window.location.hash);
 }
 </script>
 <link rel="manifest" href="manifest.json"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192x192.png"/>
 <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512x512.png"/>
-<link rel="stylesheet" href="assets/app.css?v=2.13.0"/>
-<link rel="stylesheet" href="assets/phosphor.css?v=2.13.0"/>
-<link rel="stylesheet" href="assets/sections.css?v=2.13.0"/>
-<link rel="stylesheet" href="assets/midnight.css?v=2.13.0"/>
-<link rel="stylesheet" href="assets/studio.css?v=2.13.0"/>
-<link rel="stylesheet" href="assets/studio-alerts.css?v=2.13.0"/>
-<link rel="stylesheet" href="assets/studio-runs.css?v=2.13.0"/>
-<link rel="stylesheet" href="assets/live-panel.css?v=2.13.0"/>
-<link rel="stylesheet" href="assets/live-summary.css?v=2.13.0"/>
-<link rel="stylesheet" href="assets/executive.css?v=2.13.0"/>
-<link rel="stylesheet" href="assets/daylight.css?v=2.13.0"/>
+<link rel="stylesheet" href="assets/app.css?v=2.14.0"/>
+<link rel="stylesheet" href="assets/phosphor.css?v=2.14.0"/>
+<link rel="stylesheet" href="assets/sections.css?v=2.14.0"/>
+<link rel="stylesheet" href="assets/midnight.css?v=2.14.0"/>
+<link rel="stylesheet" href="assets/studio.css?v=2.14.0"/>
+<link rel="stylesheet" href="assets/studio-alerts.css?v=2.14.0"/>
+<link rel="stylesheet" href="assets/studio-runs.css?v=2.14.0"/>
+<link rel="stylesheet" href="assets/live-panel.css?v=2.14.0"/>
+<link rel="stylesheet" href="assets/live-summary.css?v=2.14.0"/>
+<link rel="stylesheet" href="assets/executive.css?v=2.14.0"/>
+<link rel="stylesheet" href="assets/daylight.css?v=2.14.0"/>
 
 </head>
 <body class="zos-command">
@@ -198,7 +198,7 @@ if (window.location.protocol === 'file:') {
 
     <!-- ===== 情报中心 ===== -->
     <section class="page" id="page-intelligence" data-source="intelligence">
-      <div class="page-header"><div class="page-header-left"><h2>情报中心</h2><p>万嘉、花火、玲丽与 CEO 每日必看；事实、影响和建议严格分栏。</p></div></div>
+      <div class="page-header"><div class="page-header-left"><h2>情报中心</h2><p>万嘉、花火和玲丽的市场动态与临期提醒</p></div></div>
       <div id="intelligenceCenterRoot" class="v14-root" aria-live="polite"></div>
       <div id="socialInsightsRoot" class="v20-root" aria-live="polite"></div>
     </section>
@@ -685,7 +685,11 @@ if (window.location.protocol === 'file:') {
         <div class="setting-row">
           <div>
             <div class="setting-label">工作台版本</div>
-                <div class="setting-desc">v2.13.0 · 2026-12-18</div>
+            <div class="setting-desc">v2.14.0 · 当前页面</div>
+            <div class="setting-desc" id="workbenchUpdateStatus" role="status"></div>
+            <div id="workbenchUpdateAction" hidden>
+              <button type="button" class="btn btn-primary" style="min-height:44px;margin-top:8px" id="workbenchUpdateRefresh">刷新使用新版</button>
+            </div>
           </div>
         </div>
         <div class="setting-row">
@@ -755,7 +759,7 @@ if (window.location.protocol === 'file:') {
           <div class="checklist-item"><span class="checklist-status manual">👤</span><div><div>安装应用（PWA）<span class="checklist-badge human">需人工验证</span></div><div class="checklist-meta">Chrome 菜单 → 安装应用 → 桌面图标启动</div></div></div>
           <div class="checklist-item"><span class="checklist-status manual">👤</span><div><div>全屏独立运行<span class="checklist-badge human">需人工验证</span></div><div class="checklist-meta">从桌面图标启动后，确认无浏览器地址栏</div></div></div>
           <div class="checklist-item"><span class="checklist-status manual">👤</span><div><div>返回键导航<span class="checklist-badge human">需人工验证</span></div><div class="checklist-meta">按系统返回键，确认页面行为符合预期</div></div></div>
-          <div class="checklist-item"><span class="checklist-status manual">👤</span><div><div>版本更新提示<span class="checklist-badge human">需人工验证</span></div><div class="checklist-meta">重新部署后刷新，确认弹出更新提示弹窗</div></div></div>
+          <div class="checklist-item"><span class="checklist-status manual">👤</span><div><div>版本更新提示<span class="checklist-badge human">需人工验证</span></div><div class="checklist-meta">新版就绪后，在设置中确认出现更新提醒，保存操作后手动刷新</div></div></div>
         </div>
       </div>
       <div class="settings-section">
@@ -875,7 +879,7 @@ if (window.location.protocol === 'file:') {
 
 <script>
 try {
-  if (localStorage.getItem('zos_last_protected_app_version') !== '2.13.0') {
+  if (localStorage.getItem('zos_last_protected_app_version') !== '2.14.0') {
     window.__ZOS_PRE_UPGRADE_RAW__ = {};
     [
       'zos_ceo_os_state_v1_7', 'zos_ceo_os_state_v1_4', 'zos_ceo_os_state_v1_3',
@@ -885,9 +889,9 @@ try {
   }
 } catch (_) { window.__ZOS_PRE_UPGRADE_RAW__ = null; }
 </script>
-<script type="module" src="src/midnight.mjs?v=2.13.0"></script>
-<script type="module" src="src/legacy-app.mjs?v=2.13.0"></script>
-<script type="module" src="src/app.mjs?v=2.13.0"></script>
+<script type="module" src="src/midnight.mjs?v=2.14.0"></script>
+<script type="module" src="src/legacy-app.mjs?v=2.14.0"></script>
+<script type="module" src="src/app.mjs?v=2.14.0"></script>
 
 
 </body></html>

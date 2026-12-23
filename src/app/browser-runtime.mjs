@@ -1,16 +1,16 @@
-import { readTrend } from './executive-trends.mjs?v=2.13.0';
-import { createJarvisRemote } from './jarvis-remote.mjs?v=2.13.0';
-import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.13.0';
-import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.13.0';
-import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.13.0';
-import { createOperatingLoop } from './operating-loop.mjs?v=2.13.0';
-import { createSyncController } from './sync-controller.mjs?v=2.13.0';
-import { createPushClient } from './push-notifications.mjs?v=2.13.0';
-import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.13.0';
-import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.13.0';
-import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.13.0';
-import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.13.0';
-import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.13.0';
+import { readTrend } from './executive-trends.mjs?v=2.14.0';
+import { createJarvisRemote } from './jarvis-remote.mjs?v=2.14.0';
+import { fetchBusinessData, fetchWanjiaSchema } from '../business-data-client.mjs?v=2.14.0';
+import { createSupabaseTransport } from '../supabase-transport.mjs?v=2.14.0';
+import { createFeishuApprovalClient } from './feishu-approvals.mjs?v=2.14.0';
+import { createOperatingLoop } from './operating-loop.mjs?v=2.14.0';
+import { createSyncController } from './sync-controller.mjs?v=2.14.0';
+import { createPushClient } from './push-notifications.mjs?v=2.14.0';
+import { createAiAssistantClient } from './ai-assistant-client.mjs?v=2.14.0';
+import { createRealtimeSyncSignal } from './realtime-sync-signal.mjs?v=2.14.0';
+import { createSupabaseRealtimeChannelFactory } from './supabase-realtime-channel.mjs?v=2.14.0';
+import { createRealtimeSessionExchange } from './realtime-voice.mjs?v=2.14.0';
+import { buildLocalSyncInput, LOCAL_ONLY_ENTITY_TYPES } from '../sync-engine.mjs?v=2.14.0';
 
 export const BROWSER_SUPABASE_CONFIG = Object.freeze({
   url: 'https://dtwvyramgbwtlyhmkhkd.supabase.co',
@@ -155,7 +155,7 @@ async function saveKnowledgeContext(fetchImpl, config, token, index) {
 
 export async function createBrowserOperatingRuntime({
   storage, store, deviceId, now = () => new Date().toISOString(), fetchImpl = globalThis.fetch,
-  eventTarget = globalThis, document = globalThis.document, ownerAccessToken, ownerUserId, isOnline, onJarvisFeed, onSyncStatus = () => {}, onSyncConflict = () => {},
+  eventTarget = globalThis, document = globalThis.document, ownerAccessToken, ownerUserId, isOnline, onJarvisFeed, onSyncedDecisions = () => {}, onSyncStatus = () => {}, onSyncConflict = () => {},
 } = {}) {
   if (!storage || !store || typeof fetchImpl !== 'function') return null;
   const config = { ...BROWSER_SUPABASE_CONFIG, ...readJson(storage, 'zos_supabase_config') };
@@ -220,6 +220,11 @@ export async function createBrowserOperatingRuntime({
               ...(current.tombstones || []).filter(row => LOCAL_ONLY_ENTITY_TYPES.has(row.entity))]
           : current.tombstones,
       });
+      // Refresh the live queue before a parallel ERP response can save its
+      // previous copy over decisions submitted on another device.
+      if (Array.isArray(remoteCollections.decisions)) {
+        onSyncedDecisions(operatingLoop.replaceSyncedDecisions(remoteCollections.decisions));
+      }
     },
     loadBaseRevisions: () => store.loadBaseRevisions(),
     saveBaseRevisions: (revisions) => store.saveBaseRevisions(revisions),

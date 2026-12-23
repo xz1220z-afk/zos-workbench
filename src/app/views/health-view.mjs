@@ -1,8 +1,8 @@
-import { renderAlerts } from '../studio-alerts.mjs?v=2.13.0';
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.13.0';
-import { formatBeijingReadTime } from '../value-utils.mjs?v=2.13.0';
-import { homeAppearsOffline } from '../homepage-presence.mjs?v=2.13.0';
-import { isSensitiveFieldName } from '../sensitive-fields.mjs?v=2.13.0';
+import { renderAlerts } from '../studio-alerts.mjs?v=2.14.0';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.14.0';
+import { formatBeijingReadTime } from '../value-utils.mjs?v=2.14.0';
+import { homeAppearsOffline } from '../homepage-presence.mjs?v=2.14.0';
+import { isSensitiveFieldName } from '../sensitive-fields.mjs?v=2.14.0';
 
 export { VIEW_STATES };
 
@@ -115,7 +115,7 @@ export function render(container, viewModel = {}) {
       </article>
     </div>
 
-    <article class="v13-panel v15-health-summary" id="studio-sources" tabindex="-1"><div class="v13-row"><h3>数据来源</h3><span class="v13-chip">${escapeHtml(summary)}</span></div><p>工作台打开时每 15 分钟检查一次，回到前台或网络恢复时自动补刷新。</p></article>
+    <article class="v13-panel v15-health-summary" id="studio-sources" tabindex="-1"><div class="v13-row"><h3>数据来源</h3><span class="v13-chip">${escapeHtml(summary)}</span></div><p>云端每 15 分钟更新一次。首页在每刻钟后约 1 分钟读取，回到前台时补读错过的批次。</p></article>
     ${health.length ? `<div class="v13-grid">${health.map((item) => `<article class="v13-panel"><div class="v13-row"><h3>${escapeHtml(item.label || SOURCE_NAMES[item.source] || item.source)}</h3><span class="v13-chip">${escapeHtml(SOURCE_STATES[item.state] || '待核验')}</span></div><div class="v13-row"><span>记录数</span><span class="v13-value">${displayValue(item.recordCount, '待核验')}</span></div><p>最近成功：${formatBeijingReadTime(item.lastSuccessAt)}</p>${['wanjia', 'huahuo', 'lingli'].includes(item.source) ? `<button class="v13-action" data-refresh-source="${escapeHtml(item.source)}">重新读取</button>` : ''}</article>`).join('')}</div>` : renderState('empty', '来源状态')}
   </section>`;
 }

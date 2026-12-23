@@ -1,15 +1,15 @@
-import { digestHeadline } from '../industry-digest.mjs?v=2.13.0';
-import { buildMorningBrief } from '../studio-brief.mjs?v=2.13.0';
-import { composeHome, layoutButton } from '../studio-home.mjs?v=2.13.0';
-import { studioIcon } from '../studio-layout.mjs?v=2.13.0';
-import { operatingFigures, companyMeasure } from '../executive-facts.mjs?v=2.13.0';
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.13.0';
-import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.13.0';
-import { partitionDecisions } from '../decision-center.mjs?v=2.13.0';
-import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.13.0';
-import { executiveActions } from '../executive-view.mjs?v=2.13.0';
-import { todayWorkEvents } from '../calendar-center.mjs?v=2.13.0';
-import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.13.0';
+import { digestHeadline } from '../industry-digest.mjs?v=2.14.0';
+import { buildMorningBrief } from '../studio-brief.mjs?v=2.14.0';
+import { composeHome, layoutButton } from '../studio-home.mjs?v=2.14.0';
+import { studioIcon } from '../studio-layout.mjs?v=2.14.0';
+import { operatingFigures, companyMeasure } from '../executive-facts.mjs?v=2.14.0';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.14.0';
+import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.14.0';
+import { partitionDecisions } from '../decision-center.mjs?v=2.14.0';
+import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.14.0';
+import { executiveActions } from '../executive-view.mjs?v=2.14.0';
+import { todayWorkEvents } from '../calendar-center.mjs?v=2.14.0';
+import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.14.0';
 
 export { VIEW_STATES };
 
@@ -75,14 +75,14 @@ export function highlightModules(viewModel, decisions, agenda, calendarUnverifie
     ? `<div class="desk-quiet desk-review"><strong>${review.length} 条${isHuahuo ? '花火' : ''}提醒待核验</strong>
        <p>已归入负责人跟进，暂不计入待我决策。</p>
        <button data-page="decisions" data-home-queue="owner" class="v13-action">查看跟进记录</button></div>`
-    : `<div class="desk-quiet"><strong>${pending ? '今日行动待核验' : '今天暂无优先事项'}</strong><button class="v13-action" data-page="${pending ? 'health' : 'today'}">${pending ? '查看数据健康' : '查看行动'}</button></div>`;
+    : `<div class="desk-quiet"><strong>${pending ? '今日行动待核验' : '今天暂无优先任务'}</strong><button class="v13-action" data-page="${pending ? 'health' : 'today'}">${pending ? '查看数据健康' : '查看行动'}</button></div>`;
   const brief = model.morningBrief;
   return {
     brief: `<section class="v14-today-panel desk-focus" data-module="brief" aria-label="今日 Top 3">
       <div class="studio-morning"><h2>${studioIcon('brief')}优先处理</h2>
         ${rows ? `<small>${escapeHtml(brief.summary)}</small>` : ''}</div>
       ${rows || fallback}
-      ${model.dailyIndustry ? `<button type="button" class="industry-home-link" data-page="intelligence"><span>${escapeHtml(digestHeadline(model.dailyIndustry))}${model.dailyIndustry.operating && !model.dailyIndustry.awaiting && !model.dailyIndustry.historical ? ' · 必看 '+(model.mustRead?.length||0)+' 条' : ''}</span><span aria-hidden="true">›</span></button>` : ''}
+      ${model.dailyIndustry ? `<button type="button" class="industry-home-link" data-page="intelligence"><span>${escapeHtml(digestHeadline(model.dailyIndustry))}</span><span aria-hidden="true">›</span></button>` : ''}
     </section>`,
     agenda: agendaRows(agenda, calendarUnverified, mobile),
     count: brief.items.length,
@@ -172,7 +172,10 @@ function syncRail(autoRefresh = {}) {
 }
 
 export function renderCompanyOverviewHtml(viewModel = {}) {
-  return operatingFigures(viewModel).map(f=>{
+  const figures = operatingFigures(viewModel);
+  const stamps = figures.map(f => formatBeijingReadTime(f.readAt));
+  const shared = stamps.length === 3 && stamps[0] !== '待核验' && new Set(stamps).size === 1;
+  const cards = figures.map(f=>{
     const hasValue=f.value!==null;
     const amount=hasValue?formatCurrency(f.value):'待核验';
     const status=hasValue || f.date || formatBeijingReadTime(f.readAt)==='待核验'?f.dateLabel+' '+formatBusinessDate(f.date):f.reason;
@@ -184,6 +187,8 @@ export function renderCompanyOverviewHtml(viewModel = {}) {
     const metric=f.key==='wanjia'?`<span class="exec-full-label">${label}</span><span class="exec-short-label">支付 GMV · 非收入</span>`:label;
     return `<button type="button" data-page="${f.page}" data-exec-company="${f.key}" aria-haspopup="dialog" data-value-state="${hasValue?'available':'unverified'}"><span>${f.name}</span><strong>${amount}</strong><small>${metric}</small><small>${status}</small><small>最近读取 ${formatBeijingReadTime(f.readAt)}</small><span class="desk-company-action">${hasValue?'查看明细':'查看来源'}<i class="desk-glyph desk-chevron" aria-hidden="true"></i></span></button>`;
   }).join('');
+  if (shared) return cards + `<div class="read-summary shared-read">三家公司最近读取 ${escapeHtml(stamps[0])}</div>`;
+  return cards + `<details class="read-summary by-company" data-focus-key="company-times"><summary>各公司读取时间</summary>${figures.map((f,i)=>`<p>${escapeHtml(f.name)} · ${escapeHtml(stamps[i])}</p>`).join('')}</details>`;
 }
 
 function weatherSummary(weather = {}) {
@@ -252,7 +257,7 @@ export function render(container, viewModel = {}) {
   const healthCount = health.length && !outdated ? `${synced}/${health.length}` : '待核验';
   const commandOpen = container.querySelector?.('.desk-command')?.open;
   const expanded = [...(container.querySelectorAll?.('.desk-item[open]') || [])].map(row => row.dataset.focusKey);
-  const retained = ['.desk-metrics', '.desk-more', '.v15-sync-disclosure', '.v14-quick-menu'].filter(key => container.querySelector?.(key)?.open);
+  const retained = ['.read-summary.by-company', '.desk-metrics', '.desk-more', '.v15-sync-disclosure', '.v14-quick-menu'].filter(key => container.querySelector?.(key)?.open);
   const highlights = highlightModules(viewModel, activeDecisions, agenda, calendarUnverified);
   const companies = `<section class="desk-business" data-module="companies" aria-label="公司经营"><h2>公司经营</h2><div class="company-overview">${renderCompanyOverviewHtml(viewModel)}</div></section>`;
   const insights = `<div data-module="insights">
@@ -271,7 +276,7 @@ export function render(container, viewModel = {}) {
     <section class="v14-secondary-region" aria-label="经营与支持信息"><div class="v14-main-grid">
       <article class="v13-panel"><h3>今日天气</h3>${weatherSummary(viewModel.weather)}</article>
       <article class="v13-panel"><div class="v14-section-head"><h3>行动与提醒</h3><button class="v13-action" data-page="today">查看行动</button></div><p>${unverified ? '提醒待核验' : `${displayValue(viewModel.reminderQueue?.length)} 条提醒`}</p><p>事实来自飞书与 Supabase，正式写入须确认。</p></article>
-      <article class="v13-panel"><div class="v14-section-head"><h3>今日行业情报</h3><button class="v13-action" data-page="intelligence">情报中心</button></div>${mustRead.length ? `<div class="v13-list">${mustRead.slice(0, 5).map((item) => `<div class="v13-row"><div><strong>${escapeHtml(item.title)}</strong><div class="v13-meta">${escapeHtml(item.sourceName)} · ${escapeHtml((item.relevantCompanies || []).join('/'))}</div></div><span class="v13-chip">${escapeHtml(item.score ?? '—')}</span></div>`).join('')}</div>` : renderState(viewModel.intelligenceState || 'empty', '每日行业情报')}</article>
+      <article class="v13-panel"><div class="v14-section-head"><h3>今日行业情报</h3><button class="v13-action" data-page="intelligence">情报中心</button></div>${intelligenceUnverified ? '<p>晨报数据待核验</p>' : mustRead.length ? `<div class="v13-list">${mustRead.slice(0, 5).map((item) => `<div class="v13-row"><div><strong>${escapeHtml(item.title)}</strong><div class="v13-meta">${item.tracked && item.urgent ? '临期提醒 · ' : ''}${escapeHtml(item.sourceName)} · ${escapeHtml((item.relevantCompanies || []).join('/'))}</div></div><span class="v13-chip">${escapeHtml(item.score ?? '—')}</span></div>`).join('')}</div>` : viewModel.dailyIndustry ? '<p>'+escapeHtml(digestHeadline(viewModel.dailyIndustry))+'</p>' : renderState(viewModel.intelligenceState || 'empty', '每日行业情报')}</article>
       <article class="v13-panel"><div class="v14-section-head"><h3>关键期限</h3><button class="v13-action" data-important-dates-open="work">查看全部</button></div>${importantDateRows(workDates)}</article>
       <article class="v13-panel"><div class="v14-section-head"><h3>晨间简报</h3><span>07:30</span></div><p>${escapeHtml(viewModel.morningDigest?.body || '等待今日数据')}</p><div class="v14-section-head"><h3>晚间简报</h3><span>21:30</span></div><p>${escapeHtml(viewModel.eveningDigest?.body || '等待今日数据')}</p><small>仅在你开启系统提醒后推送，不会自动外发。</small></article>
       <article class="v13-panel"><h3>系统健康</h3><div class="v13-value">${healthCount}</div><p>${outdated ? '上次数据待核验' : escapeHtml(viewModel.syncStatus || '等待同步')}</p></article>

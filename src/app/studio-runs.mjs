@@ -1,7 +1,7 @@
-import { homeAppearsOffline } from './homepage-presence.mjs?v=2.13.0';
-import { AGENT_CATALOG } from './agent-workbench.mjs?v=2.13.0';
-import { formatBeijingReadTime } from './value-utils.mjs?v=2.13.0';
-import { escapeHtml } from './views/view-utils.mjs?v=2.13.0';
+import { homeAppearsOffline } from './homepage-presence.mjs?v=2.14.0';
+import { AGENT_CATALOG } from './agent-workbench.mjs?v=2.14.0';
+import { formatBeijingReadTime } from './value-utils.mjs?v=2.14.0';
+import { escapeHtml } from './views/view-utils.mjs?v=2.14.0';
 
 // Use the same freshness window as the workbench's foreground refresh controller.
 // Only a dated run report describes execution. Agent identities and task archives do not.
@@ -163,6 +163,7 @@ export function renderRunBoard(model = {}, filter = 'all', board = buildRunBoard
   }).join('');
   return `<section id="studio-runs" class="studio-runs" aria-labelledby="run-board-title" tabindex="-1">
     <header><h3 id="run-board-title">Agent 工作状态</h3><small>执行记录与审批链</small></header>
+    ${board.known ? `<div class="agent-outcomes"><div class="agent-outcome" data-tone="wait"><span>待我确认</span><b>${board.waiting}</b><small>查看原任务</small></div><div class="agent-outcome" data-tone="warn"><span>执行失败</span><b>${board.failed}</b><small>经办 Agent 复核</small></div><div class="agent-outcome" data-tone="ok"><span>已完成</span><b>${board.completed}</b><small>查看结果摘要</small></div></div>` : ''}
     ${board.known ? `<div class="run-filters" role="group" aria-label="筛选运行状态">${filters}</div>
       <div class="run-body">${visible.slice(0, INITIAL).map(runRow).join('')}
       ${!visible.length ? '<p class="run-empty">此分类暂无记录。</p>' : ''}

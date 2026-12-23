@@ -52,6 +52,11 @@ export function homeSourcesUnverified(model, ...sources) {
       if (!(start <= model.today && model.today < end)) return true;
     }
   }
+  if (sources.includes('intelligence')) {
+    const d = model.dailyIndustry;
+    if (d?.awaiting || d?.historical || d?.unavailable || d?.incomplete || d?.preview) return true;
+    if (['cached','source_cached','failed','partial','authentication_required','pending_configuration','loading'].includes(model.intelligenceState)) return true;
+  }
   if (!homeDataUnverified(model)) return false;
   const refresh = homeRefreshStatus(model);
   if (homeAppearsOffline(model) || !refresh || refresh.staleReason) return true;
@@ -87,7 +92,7 @@ export function buildWorkHomepagePresence(model = {}) {
   };
   const opportunities = rows(model.mustRead).length;
   if (opportunities) return {
-    kicker: 'TODAY · OPPORTUNITY', title: `今天有 ${opportunities} 个可转行动的机会`,
+    kicker: 'TODAY · OPPORTUNITY', title: `今天有 ${opportunities} 条情报值得查看`,
     summary: actions.length ? `${actions.length} 项行动已进入今日清单` : '从已验证的信息里选择一个可推进动作。',
     primaryAction: { label: '查看今日情报', target: 'intelligence' }, secondaryAction: { label: '快速收集', event: 'quick-capture' }, tone: 'opportunity',
   };

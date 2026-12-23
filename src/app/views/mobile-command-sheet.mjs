@@ -1,4 +1,4 @@
-import { escapeHtml } from './view-utils.mjs?v=2.13.0';
+import { escapeHtml } from './view-utils.mjs?v=2.14.0';
 
 export function renderMobileCommandSheetHtml(model = {}) {
   if (!model.open) return '';
@@ -14,7 +14,7 @@ export function renderMobileCommandSheetHtml(model = {}) {
       </section>`
     : `<button type="button" class="mobile-realtime-start" data-ai-realtime-start ${realtime.supported ? '' : 'disabled'}>实时对话</button>`;
   return `<div class="mobile-ai-backdrop" data-mobile-ai-close></div>
-    <aside class="mobile-ai-sheet" data-mobile-ai-command-sheet role="dialog" aria-modal="true" aria-labelledby="mobileAiTitle">
+    <aside class="mobile-ai-sheet" data-mobile-ai-command-sheet tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="mobileAiTitle">
       <header><div><small>AI OFFICE</small><h2 id="mobileAiTitle">说出或输入任务</h2></div><button type="button" data-mobile-ai-close aria-label="关闭">×</button></header>
       <form data-ai-command-form>
         <label for="mobileAiCommandInput">任务</label>

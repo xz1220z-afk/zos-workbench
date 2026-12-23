@@ -132,3 +132,89 @@ html[data-scheme=light] .page :is(.run-line[data-run-state=failed] .run-owner sp
 html[data-scheme=light] .page .growth-stage {background:var(--section-fill)}
 html[data-scheme=light] #zosLoginRoot .zos-login-card :is(label,.zos-login-check span) {color:var(--cc-text)}
 html[data-scheme=light] #mobileMoreMenu .mobile-more-menu-header {background:var(--cc-panel);border-color:var(--ex-hair)}
+
+/* 2.14 shared surfaces and reading hierarchy */
+body.zos-command {
+  --surface214:linear-gradient(135deg,rgba(32,53,79,.78),rgba(17,32,54,.76));
+  --edge214:rgba(197,224,255,.19);
+  --lift214:inset 0 1px 0 #ffffff17,0 12px 36px #02091524;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+html[data-scheme=light] body.zos-command {
+  --surface214:linear-gradient(133deg,#ffffffda,#f5f9ffb8);
+  --edge214:#fff; --lift214:inset 0 1px #fff,0 10px 30px #28477713;
+}
+html body.zos-command #page-dashboard :is(.company-overview,.studio-status-row,.desk-highlights),
+body.zos-command :is(.sync-chain,.agent-outcomes) {
+  background:var(--surface214); border:1px solid var(--edge214); border-radius:22px;
+  box-shadow:var(--lift214); -webkit-backdrop-filter:blur(22px) saturate(130%);backdrop-filter:blur(22px) saturate(130%);
+}
+html body.zos-command #page-dashboard .desk-highlights {padding:clamp(14px,2vw,26px);box-sizing:border-box}
+html body.zos-command #page-dashboard .desk-title h1 {font-size:clamp(30px,3vw,46px);letter-spacing:-.035em;font-weight:650}
+#page-dashboard .company-overview button>strong {font-variant-numeric:tabular-nums;letter-spacing:-.015em}
+#page-dashboard .company-overview button>small {line-height:1.45}
+#page-dashboard .studio-status-row {margin-block:16px}
+#page-dashboard .desk-business h2 {letter-spacing:.025em}
+.layout-presets,.agent-outcomes,.sync-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-width:0}
+#studioLayoutDialog .layout-presets {margin:0 0 10px;gap:6px}
+#studioLayoutDialog .layout-presets button {width:100%;min-width:0;min-height:44px;padding:4px 2px;border:1px solid var(--edge214);border-radius:13px;background:var(--surface214);color:inherit;font-size:14px;cursor:pointer}
+#studioLayoutDialog .layout-presets button:is(:hover,:focus-visible) {border-color:var(--cc-info)}
+.sync-chain,.agent-outcomes {padding:clamp(12px,2vw,22px);margin-block:15px;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+.sync-grid {grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+.sync-step,.agent-outcome {min-width:0;display:grid;align-content:start;gap:6px;padding:12px;border-radius:15px;background:#819fc512;border:1px solid var(--cc-border);line-height:1.5}
+.sync-stage {padding-block:6px;border-top:1px solid var(--cc-border);font-size:14px}
+.sync-stage[data-tone=ok] {color:var(--cc-success)}
+.sync-stage[data-tone=warn] {color:var(--cc-warning)}
+.agent-outcome strong {font-size:clamp(18px,2vw,25px)}
+@media(max-width:680px){
+  html body.zos-command #page-dashboard :is(.company-overview,.studio-status-row,.desk-highlights),body.zos-command :is(.sync-chain,.agent-outcomes){border-radius:17px}
+  #page-dashboard .studio-status-row{margin-block:12px}
+  .agent-outcomes {gap:5px;padding:8px}
+  .agent-outcome {font-size:13px;padding:8px 5px}
+  .sync-grid {grid-template-columns:1fr}
+}
+@media(prefers-reduced-transparency:reduce){
+  body.zos-command,html[data-scheme=light] body.zos-command {--surface214:var(--cc-panel)}
+}
+
+/* Voice opens without the software keyboard. Keep the controls in the visible area. */
+body:has(#mobileAiSheetRoot .mobile-ai-sheet) #bottomNav { visibility:hidden }
+#mobileAiSheetRoot .mobile-ai-sheet {
+  bottom:max(var(--sheet-lift,0px),var(--keyboard-inset,0px));
+  max-height:calc(var(--visible-height,100dvh) - max(12px,env(safe-area-inset-top)) - var(--sheet-lift,0px));
+  box-sizing:border-box; overflow:auto; outline:none; gap:12px;
+}
+#mobileAiSheetRoot .mobile-ai-sheet textarea { min-height:76px;height:96px;font-size:16px }
+html[data-scheme=light] #mobileAiSheetRoot textarea {background:white;color:#17283f}
+#mobileAiSheetRoot[data-compact] .mobile-ai-sheet {padding-block:6px max(8px,env(safe-area-inset-bottom));gap:6px}
+#mobileAiSheetRoot[data-compact] .mobile-ai-sheet form {gap:6px}
+#mobileAiSheetRoot[data-compact] .mobile-ai-sheet header small {display:none}
+#mobileAiSheetRoot[data-compact] .mobile-ai-sheet h2 {font-size:18px}
+#mobileAiSheetRoot[data-compact] .mobile-ai-sheet label {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#mobileAiSheetRoot[data-compact] .mobile-ai-sheet textarea {min-height:48px;height:56px;padding:8px}
+
+/* Shared information hierarchy, preserving business dates on individual cards. */
+#page-dashboard .company-overview .read-summary {
+  grid-column:1/-1; margin:0; border-top:1px solid var(--ex-hair);
+  text-align:center; font-size:13px; color:var(--cc-text-muted); line-height:1.55;
+  font-variant-numeric:tabular-nums; background:var(--ex-soft);
+}
+#page-dashboard .company-overview .shared-read {padding:9px 8px}
+#page-dashboard .company-overview .read-summary summary {min-height:44px;line-height:44px;cursor:pointer}
+#page-dashboard .company-overview .read-summary p {margin:0 0 10px;font-size:13px}
+#page-dashboard .company-overview:has(.read-summary) button[data-exec-company]>small:nth-of-type(3) {display:none}
+body.zos-command :is(.desk-quiet,.desk-review) {gap:10px;min-height:0;padding-block:12px}
+body.zos-command #page-dashboard .desk-quiet strong {font-size:clamp(17px,1.6vw,22px);line-height:1.45}
+#page-dashboard .desk-highlights :is(.desk-agenda,.desk-focus) h2 {font-size:17px;font-weight:600;letter-spacing:0}
+body.zos-command :is(button,summary,a):focus-visible {outline:2px solid var(--ex-accent);outline-offset:-2px}
+body.zos-command :is(.page,dialog,.mobile-ai-sheet) :is(input:not([type=checkbox],[type=radio]),select,textarea) {font-family:inherit}
+@media(max-width:767px){
+  #page-dashboard .company-overview .read-summary {font-size:12px}
+  #page-dashboard .company-overview .read-summary p {font-size:12px}
+  #page-dashboard .company-overview button[data-exec-company]>small {text-wrap:pretty}
+  #page-dashboard .desk-highlights :is(.desk-agenda,.desk-focus) h2 {font-size:16px}
+  #page-dashboard .desk-quiet {margin:0;padding-block:6px}
+  body.zos-command :is(.page,dialog,.desk-popover) :is(input:not([type=checkbox],[type=radio]),select,textarea) {font-size:16px}
+  body.zos-command #bottomNav .bottom-nav-item {touch-action:manipulation}
+}

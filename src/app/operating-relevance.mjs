@@ -1,6 +1,6 @@
 // The same policy runs before persistence and in the private preview.
 // Tags and upstream popularity are intentionally not ranking evidence.
-import { candidate, card, deduplicate, instant, plain } from './morning-brief.mjs?v=2.13.0';
+import { candidate, card, deduplicate, instant, plain } from './morning-brief.mjs?v=2.14.0';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 const THRESHOLD = 75;
