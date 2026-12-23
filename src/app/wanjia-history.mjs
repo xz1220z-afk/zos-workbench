@@ -201,6 +201,8 @@ export function buildWanjiaHistoryModel(history = null, options = {}) {
     ? '历史数据积累中：对应日期尚无已校验的本地历史数据。'
     : snapshotRangeMissing ? '历史数据已验证，但缺少起始日前最近可用快照（insufficient_history）；不显示区间变化值。'
       : metricRisk ? '历史数据已验证：当前源数据为周期快照，禁止直接求和；区间变化按结束日快照减开始日前最近快照计算。'
+      : usableDays > 0 && usableDays < trend.length
+        ? `选定 ${trend.length} 天中仅 ${usableDays} 天有支付明细。汇总仅含有记录的日期，缺失日期不计为零。`
       : insufficient ? '历史数据积累中：数据天数不足，暂不生成趋势或环比结论。'
         : '历史数据已校验，所有指标按选定时间范围与字段口径计算。';
   return {

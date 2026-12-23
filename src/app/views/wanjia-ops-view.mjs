@@ -107,7 +107,7 @@ function historySummary(history = {}) {
   const availability = history.availability || {};
   const risk = history.metricRisk ? `<span class="wanjia-history-risk">${escapeHtml(history.metricRisk)}</span>` : '';
   return `<section class="wanjia-history-overview">
-    <div class="wanjia-history-meta"><div><span class="v14-kicker">LOCAL SQLITE HISTORY</span><h3>时间范围查询与历史经营分析</h3><p>${escapeHtml(history.message || '历史数据积累中。')}</p></div><dl><div><dt>数据仓</dt><dd>本地 SQLite 历史仓</dd></div><div><dt>可用性</dt><dd>${safe(availability.label, '数据缺失')}</dd></div><div><dt>已覆盖日期</dt><dd>${safe(availability.earliestDate, '—')} 至 ${safe(availability.latestDate, '—')}</dd></div><div><dt>导入批次</dt><dd>${historyValue(availability.batchCount)}</dd></div></dl></div>
+    <div class="wanjia-history-meta"><div><span class="v14-kicker">WANJIA HISTORY</span><h3>时间范围查询与历史经营分析</h3><p>${escapeHtml(history.message || '历史数据积累中。')}</p></div><dl><div><dt>数据仓</dt><dd>万嘉已核验历史库</dd></div><div><dt>可用性</dt><dd>${safe(availability.label, '数据缺失')}</dd></div><div><dt>已覆盖日期</dt><dd>${safe(availability.earliestDate, '—')} 至 ${safe(availability.latestDate, '—')}</dd></div><div><dt>导入批次</dt><dd>${historyValue(availability.batchCount)}</dd></div></dl></div>
     ${risk}<div class="wanjia-history-kpi-grid">
       <article><span>区间支付 GMV</span><strong>${historyValue(summary.paymentGmv, 'money')}</strong><small>按字段口径计算</small></article>
       <article><span>区间核销 GMV</span><strong>${historyValue(summary.redeemedGmv, 'money')}</strong><small>按字段口径计算</small></article>
@@ -127,7 +127,7 @@ function historyTrend(history = {}) {
   const description = isSnapshot
     ? '每个数据点是当天全量商家快照，仅用于观察历史状态；禁止跨日期直接求和。'
     : '支付 GMV、核销 GMV 与异常商家按天展示；没有数据的日期不会被填成 0。';
-  return `<section class="wanjia-section wanjia-history-chart"><div class="v14-section-head"><div><span class="v14-kicker">DAILY TREND</span><h3>${title}</h3><p>${description}</p></div></div><div class="wanjia-trend-list">${points.map((item) => `<article><header><strong>${escapeHtml(item.date)}</strong><span>异常 ${historyValue(item.exceptionMerchants)}</span></header><div class="wanjia-trend-bar"><i style="width:${Math.max(2, ((Number(item.paymentGmv) || 0) / maxGmv) * 100)}%"></i></div><dl><div><dt>支付</dt><dd>${historyValue(item.paymentGmv, 'money')}</dd></div><div><dt>核销</dt><dd>${historyValue(item.redeemedGmv, 'money')}</dd></div></dl></article>`).join('')}</div></section>`;
+  return `<section class="wanjia-section wanjia-history-chart"><div class="v14-section-head"><div><span class="v14-kicker">DAILY TREND</span><h3>${title}</h3><p>${description}</p></div></div><div class="wanjia-trend-list">${points.map((item) => `<article><header><strong>${escapeHtml(item.date)}</strong><span>异常 ${historyValue(item.exceptionMerchants)}</span></header><div class="wanjia-trend-bar"><i style="width:${item.paymentGmv > 0 ? Math.max(2, (item.paymentGmv / maxGmv) * 100) : 0}%"></i></div><dl><div><dt>支付</dt><dd>${historyValue(item.paymentGmv, 'money')}</dd></div><div><dt>核销</dt><dd>${historyValue(item.redeemedGmv, 'money')}</dd></div></dl></article>`).join('')}</div></section>`;
 }
 
 function rankingList(title, rows = [], format = 'money') {

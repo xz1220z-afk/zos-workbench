@@ -111,3 +111,10 @@ test('history connection errors are shown separately from dates with no records'
   assert.equal(model.message, '历史记录读取失败');
   assert.equal(model.rangeSummary.paymentGmv, null);
 });
+
+test('partial daily history identifies gaps and distinguishes zero from missing', () => {
+  const history = buildWanjiaHistoryModel({rows:[rows[0], {...rows[1],paymentGmv:0}]},
+    {range:{preset:'custom',startDate:'2026-08-06', endDate:'2026-08-08'}});
+  assert.match(history.message,/3 天中仅 2 天/);
+  assert.deepEqual(history.trend.map(p=>p.paymentGmv), [100,0,null]);
+});

@@ -138,12 +138,12 @@ function renderTrend(model,state) {
   return `<div class="exec-tools"><select data-exec-metric aria-label="趋势指标">${options}</select>
     <div class="exec-segment" role="group" aria-label="趋势时间范围">${Object.entries(periodNames).map(([k,label])=>
       `<button type="button" data-exec-period="${k}" aria-pressed="${k===period}">${label}</button>`).join('')}</div></div>
-    <p class="exec-intro">${period==='day'?'最近 7 天':period==='week'?'最近 8 周，周一开始':'最近 6 个月'} · ${priorDay?'按业务日分组，取每期最后一批匹配商户':'每期最后一次观察，按北京时间分组'}</p>
+    <p class="exec-intro">${period==='day'?(priorDay?'最近 14 天':'最近 7 天'):period==='week'?'最近 8 周，周一开始':'最近 6 个月'} · ${priorDay?'按业务日汇总匹配明细，缺明细时取已核验次日快照。周、月显示期末最后一笔':'每期最后一次观察，按北京时间分组'}</p>
     ${state.trendState==='loading'?quiet('正在读取本人历史快照…'):unavailable?
       `${quiet('未能读取历史快照，请检查网络或登录状态。')}<button type="button" data-exec-retry class="exec-primary">重试</button>`:
       `<section aria-live="polite"><div class="exec-trend-now">
         <strong>${point?fmt(point.value):'尚无快照'}</strong><small>${pointNote}</small></div>
-        <div class="exec-bars" role="group" aria-label="各期末次观察值">${bars}</div>
+        <div class="exec-bars${priorDay && period==='day'?' exec-fortnight':''}" role="group" aria-label="各期末次观察值">${bars}</div>
         ${point?quiet(`${point.start} 至 ${point.end} · ${point.count} 天有记录${point.partial?' · 本期未完':''}`):''}
         ${delta && period!=='day'?quiet(delta):''}${comparison}</section>
         <details class="exec-table"><summary>逐期核对 · ${trend.available} / ${points.length} 期有记录</summary>

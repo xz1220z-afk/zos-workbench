@@ -403,3 +403,7 @@ body.zos-command {
   #page-dashboard .desk-head .v15-sync-disclosure summary {gap:3px}
   #page-dashboard .desk-head .v15-sync-rail {margin-inline-start:3px}
 }
+
+#executiveDialog .exec-bars.exec-fortnight {
+  display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); row-gap:10px;
+}

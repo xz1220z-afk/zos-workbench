@@ -26,7 +26,7 @@ test('wanjia ops view renders all required operating sections and safe empty sta
   assert.match(container.innerHTML, /data-wanjia-kpi-filter/);
   assert.match(container.innerHTML, /data-wanjia-pane="overview"/);
   assert.match(container.innerHTML, /今日总控/);
-  assert.doesNotMatch(container.innerHTML, /LOCAL SQLITE HISTORY/);
+  assert.doesNotMatch(container.innerHTML, /WANJIA HISTORY/);
 });
 
 test('wanjia merchant ops context isolates health filters from today and historical sections', () => {
@@ -40,7 +40,7 @@ test('wanjia merchant ops context isolates health filters from today and histori
   });
   assert.match(container.innerHTML, /商家健康看板/);
   assert.match(container.innerHTML, /data-wanjia-filter-form/);
-  assert.doesNotMatch(container.innerHTML, /LOCAL SQLITE HISTORY/);
+  assert.doesNotMatch(container.innerHTML, /WANJIA HISTORY/);
 });
 
 test('existing local-life route remains and legacy KPI nodes are compatibility-only', async () => {
@@ -74,7 +74,7 @@ test('wanjia ops view renders a dated history workspace without treating missing
   assert.match(container.innerHTML, /data-wanjia-history-form/);
   assert.match(container.innerHTML, /支付 GMV Top 20/);
   assert.match(container.innerHTML, /单商家历史趋势/);
-  assert.match(container.innerHTML, /本地 SQLite 历史仓/);
+  assert.match(container.innerHTML, /万嘉已核验历史库/);
 });
 
 test('wanjia history query exposes a visible result message instead of silently repainting an empty range', () => {

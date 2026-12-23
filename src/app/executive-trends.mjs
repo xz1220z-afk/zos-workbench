@@ -38,12 +38,12 @@ export function priorDaySnapshots(facts,{userId,date}={}) {
     capturedOn:date,sourceUpdatedAt:facts.fetchedAt,contractVersion:'matched-d1.v1'}));
 }
 
-export function trendWindow(today,period='day') {
+export function trendWindow(today,period='day',extended=false) {
   if (typeof today!=='string' || beijingDay(today)!==today) return [];
   const end = new Date(today);
   const first = shiftDay(today,-((end.getUTCDay()+6)%7));
   const month = offset=>new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()+offset,1)).toISOString().slice(0,10);
-  const count=period==='month'?6:period==='week'?8:7;
+  const count=period==='month'?6:period==='week'?8:extended?14:7;
   return Array.from({length:count},(_,i)=>{
     const n=i-count+1;
     const start=period==='month'?month(n):period==='week'?shiftDay(first,n*7):shiftDay(today,n);
@@ -57,16 +57,21 @@ export function trendWindow(today,period='day') {
 export function buildTrend({today,period='day',metric,rows}={}) {
   const meta=TREND_KEYS.includes(metric)?TREND_CATALOG[metric]:null;
   const end=meta?.priorDay && today && beijingDay(today)===today?shiftDay(today,-1):today;
-  const points=trendWindow(end,period);
-  const daily=new Map(),versions=new Map();
+  const points=trendWindow(end,period,meta?.priorDay);
+  const daily=new Map(),versions=new Map(),observations=new Map();
   let suppressed=0;
   for (const r of rowsOf(rows)) {
     if (!meta || r.source!==meta.source || r.metric_key!==metric) continue;
     const capture=beijingDay(r.captured_on);
     if (!capture || capture!==r.captured_on || capture>today) continue;
-    if (meta.priorDay && r.contract_version!=='matched-d1.v1') continue;
-    const day=meta.priorDay?shiftDay(capture,-1):capture;
-    versions.set(day,typeof r.contract_version==='string'?r.contract_version.trim():'');
+    const detail=meta.priorDay && r.contract_version==='matched-detail.v1';
+    if (meta.priorDay && !detail && r.contract_version!=='matched-d1.v1') continue;
+    const day=detail?r.business_date:meta.priorDay?shiftDay(capture,-1):capture;
+    if (!day || beijingDay(day)!==day || day>capture || day>end) continue;
+    if (meta.priorDay && r.business_date!=null && day!==r.business_date) continue;
+    observations.set(day,capture);
+    // Matched detail and verified D-1 totals share the same merchant scope.
+    versions.set(day,detail?'matched-d1.v1':typeof r.contract_version==='string'?r.contract_version.trim():'');
     const input=r.metric_value;
     const amount=typeof input==='string' && /^-?\d{1,14}(?:\.\d{1,9})?$/.test(input)?Number(input):input;
     // v1.3 had no per-project receipt proof and could cache an empty
@@ -83,7 +88,7 @@ export function buildTrend({today,period='day',metric,rows}={}) {
     const p=points.find(x=>x.start<=day && day<=x.end);
     if (!p) continue;
     p.count++;
-    if (!p.date || day>p.date) {p.date=day;p.value=value;p.captured=meta.priorDay?shiftDay(day,1):day;}
+    if (!p.date || day>p.date) {p.date=day;p.value=value;p.captured=observations.get(day);}
   }
   for (const point of points) {
     if (point.date) {
@@ -119,12 +124,14 @@ export async function readTrend({base,owner,anonKey,token,today,metric,request})
   const first=trendWindow(end,'month')[0]?.start;
   const since=first && shiftDay(first,-366);
   if (!owner || !token || !anonKey || !since || !TREND_KEYS.includes(metric)) throw new Error('trend_unavailable');
-  const url=new URL('/rest/v1/zos_business_snapshots',base);
+  const matched=TREND_CATALOG[metric].priorDay;
+  const dateField=matched?'business_date':'captured_on';
+  const url=new URL(matched?'/rest/v1/zos_wanjia_daily_trends':'/rest/v1/zos_business_snapshots',base);
   url.search=new URLSearchParams({
-    select:'source,metric_key,metric_value,captured_on,contract_version',user_id:'eq.'+owner,metric_key:'eq.'+metric,
-    source:'eq.'+TREND_CATALOG[metric].source,captured_on:'gte.'+since,order:'captured_on.desc',limit:'560',
+    select:'source,metric_key,metric_value,captured_on,contract_version'+(matched?',business_date':''),user_id:'eq.'+owner,metric_key:'eq.'+metric,
+    source:'eq.'+TREND_CATALOG[metric].source,[dateField]:'gte.'+since,order:dateField+'.desc',limit:'560',
   });
-  url.searchParams.append('captured_on','lte.'+today);
+  url.searchParams.append(dateField,'lte.'+end);
   const rows=await request(url,{method:'GET',headers:{apikey:anonKey,Authorization:'Bearer '+token},cache:'no-store'});
   if (!Array.isArray(rows)) throw new Error('trend_unavailable');
   return rows;

@@ -52,3 +52,19 @@ test('decision ownership, due date and result are read-only, escaped, and indepe
   assert.match(out.innerHTML,/采纳建议不代表已执行/);
   assert.deepEqual(item,before);
 });
+
+test('matched detail uses true business dates even for late receipts and compares to D-1',async()=>{
+  const key='wanjia.matchedPaymentGmv';
+  const rows=await readTrend({metric:key,today,owner:'owner',token:'test',anonKey:'test',base:'https://example.test',request:async url=>{
+    assert.equal(url.pathname,'/rest/v1/zos_wanjia_daily_trends');
+    assert.equal(url.searchParams.get('user_id'),'eq.owner');
+    assert.equal(url.searchParams.getAll('business_date')[1],'lte.2026-12-22');
+    return [15,16,17].map((d,i)=>({source:'wanjia',metric_key:key,business_date:'2026-12-'+d,
+      captured_on:i?'2026-12-18':today,metric_value:100+i,contract_version:i===2?'matched-d1.v1':'matched-detail.v1'}));
+  }});
+  const t=buildTrend({metric:key,today,rows});
+  assert.deepEqual(t.points.filter(p=>p.date).map(p=>p.value),[100,101,102]);
+  assert.equal(t.points.find(p=>p.value===100).captured,today);
+  assert.equal(t.points.find(p=>p.value===102).comparisons[0].delta,1);
+  assert.equal(buildTrend({metric:key,today,rows:[{...rows[0],business_date:null}]}).available,0);
+});

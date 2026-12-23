@@ -1,8 +1,8 @@
 const CACHE_NAME = 'zos-workbench-v2.15.0';
 // Generated from the complete shell and this worker. Refresh with
 // node scripts/build-pwa.mjs --write after editing a browser asset.
-const SHELL_SHA256 = '958c10a1655f0075c715ecd46f38b746db7da9d0689ffcfe273769e73e787e4c';
-const BUILD_ID = '56f563a2b90de3c7ba27aace0c3d79dd079e47477ca7ce5874d0bc91225420da';
+const SHELL_SHA256 = '1e0eb1a597099f123fce17594df50e444267a5af273c065e206569223b8674bc';
+const BUILD_ID = '432d3c9979e466f988ace651a61527fb0b79cd6660937f14966cb78f006564a0';
 const RELEASE_CACHE = CACHE_NAME + '-' + BUILD_ID;
 // Resolve from the service worker scope so the PWA works both at a domain root
 // and from a GitHub Pages project path such as /zos-workbench/.
