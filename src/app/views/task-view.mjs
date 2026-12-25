@@ -1,6 +1,6 @@
-import { beijingDateTimeInput, localDateTime } from './calendar-view.mjs?v=2.15.1';
-import { escapeHtml } from './view-utils.mjs?v=2.15.1';
-import { taskCompletion } from '../task-center.mjs?v=2.15.1';
+import { beijingDateTimeInput, localDateTime } from './calendar-view.mjs?v=2.15.2';
+import { escapeHtml } from './view-utils.mjs?v=2.15.2';
+import { taskCompletion } from '../task-center.mjs?v=2.15.2';
 
 function option(value, label, selected) {
   return `<option value="${escapeHtml(value)}" ${selected === value ? 'selected' : ''}>${escapeHtml(label)}</option>`;

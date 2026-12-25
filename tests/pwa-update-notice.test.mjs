@@ -4,7 +4,7 @@ import vm from 'node:vm';
 const source=readFileSync(new URL('../src/legacy-app.mjs',import.meta.url),'utf8');
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 assert.match(html,/id="workbenchUpdateAction" hidden/);
-assert.match(html,/v2\.15\.1 · 当前页面/);
+assert.match(html,/v2\.15\.2 · 当前页面/);
 for(const controlled of [true,false]){
   const workers=new EventTarget(), button=new EventTarget(), action={hidden:true}, status={};
   workers.controller=controlled?{}:null;
@@ -37,7 +37,7 @@ for(const controlled of [true,false]){
   workers.register=async()=>({update:async()=>{checks++}});
   const start=source.indexOf("  if ('serviceWorker' in navigator)");
   vm.runInNewContext(source.slice(start,source.indexOf('  // ==================== INIT ====================',start)),{
-    navigator:{serviceWorker:workers,onLine:false},document,window,APP_VERSION:'2.15.1',
+    navigator:{serviceWorker:workers,onLine:false},document,window,APP_VERSION:'2.15.2',
     toast(){announcements++},setInterval(){},console
   });
   await new Promise(resolve=>setImmediate(resolve));
@@ -50,9 +50,9 @@ for(const controlled of [true,false]){
   workers.dispatchEvent(new Event('controllerchange'));
   assert.equal(probes,1);
   function version(value){workers.dispatchEvent(Object.assign(new Event('message'),{source:workers.controller,data:{type:'zos-shell-version',version:value}}))}
-  version('2.15.1');
-  assert.equal(announcements,0);
   version('2.15.2');
+  assert.equal(announcements,0);
+  version('2.15.3');
   assert.equal(announcements,1);
   assert.equal(action.hidden,false);
 }

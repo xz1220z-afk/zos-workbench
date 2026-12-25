@@ -1,5 +1,5 @@
-import { realtimeFailure } from '../ai-error-messages.mjs?v=2.15.1';
-import { escapeHtml } from './view-utils.mjs?v=2.15.1';
+import { realtimeFailure } from '../ai-error-messages.mjs?v=2.15.2';
+import { escapeHtml } from './view-utils.mjs?v=2.15.2';
 
 export function renderMobileCommandSheetHtml(model = {}) {
   if (!model.open) return '';

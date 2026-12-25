@@ -118,3 +118,20 @@ test('partial daily history identifies gaps and distinguishes zero from missing'
   assert.match(history.message,/3 天中仅 2 天/);
   assert.deepEqual(history.trend.map(p=>p.paymentGmv), [100,0,null]);
 });
+
+test('daily coverage counts matching rows and aggregates exact cents without filling gaps', () => {
+  const records = [0.1,0.2].map((paymentGmv,i)=>({...rows[0],merchantId:String(i),paymentGmv}));
+  const result=buildWanjiaHistoryModel({rows:records},{range:{preset:'custom',startDate:'2026-08-06',endDate:'2026-08-07'}});
+  assert.deepEqual(result.dailyCoverage,{days:1,expected:2,records:2,lastDay:'2026-08-06'});
+  assert.equal(result.rangeSummary.paymentGmv,0.3);
+  assert.equal(result.trend[1].paymentGmv,null);
+});
+
+test('backfilled files do not establish zero exceptions or appear as normal merchants',()=>{
+  const range={preset:'custom',startDate:'2026-12-24',endDate:'2026-12-25'};
+  const history={rows:[range.startDate,range.endDate].map(businessDate=>({...rows[0],businessDate}))};
+  const m=buildWanjiaHistoryModel(history,{range});
+  assert.deepEqual(m.trend.map(x=>x.exceptionMerchants),[null,0]);
+  assert.equal(m.rangeSummary.exceptionMerchants,null);
+  assert.equal(buildWanjiaHistoryModel(history,{range,filters:{abnormal:'no'}}).dailyCoverage.records,1);
+});

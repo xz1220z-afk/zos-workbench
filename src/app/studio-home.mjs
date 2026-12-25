@@ -1,8 +1,8 @@
-import { liveSummary } from './live-monitor.mjs?v=2.15.1';
-import { normalizeLayout, studioIcon } from './studio-layout.mjs?v=2.15.1';
-import { buildRunBoard } from './studio-runs.mjs?v=2.15.1';
-import { buildAlerts } from './studio-alerts.mjs?v=2.15.1';
-import { escapeHtml } from './views/view-utils.mjs?v=2.15.1';
+import { liveSummary } from './live-monitor.mjs?v=2.15.2';
+import { normalizeLayout, studioIcon } from './studio-layout.mjs?v=2.15.2';
+import { buildRunBoard } from './studio-runs.mjs?v=2.15.2';
+import { buildAlerts } from './studio-alerts.mjs?v=2.15.2';
+import { escapeHtml } from './views/view-utils.mjs?v=2.15.2';
 
 export function layoutButton() {
   return `<button type="button" data-layout-action="open" class="studio-edit" aria-haspopup="dialog" aria-label="自定义首页" title="自定义首页">${studioIcon('edit')}<span>自定义首页</span></button>`;

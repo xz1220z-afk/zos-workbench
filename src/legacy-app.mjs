@@ -1,14 +1,14 @@
-import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.15.1';
-import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.15.1';
-import { pageIdFromHash, bindLayerNavigation, bindListNavigation } from './app/router.mjs?v=2.15.1';
-import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.15.1';
-import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.15.1';
-import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.15.1';
+import { detectRisks, isDone as isDoneInline } from './risk-detector.mjs?v=2.15.2';
+import { normalizeSourceFacts } from './app/source-evidence.mjs?v=2.15.2';
+import { pageIdFromHash, bindLayerNavigation, bindListNavigation } from './app/router.mjs?v=2.15.2';
+import { normalizeNavigationMode, shouldExpandNavigation, PRIMARY_NAVIGATION_PAGES } from './app/navigation-preferences.mjs?v=2.15.2';
+import { createBusinessDataCache } from './app/business-data-cache.mjs?v=2.15.2';
+import { mobilePrimaryPage } from './app/mobile-navigation.mjs?v=2.15.2';
 
-import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.15.1';
-import { dateKey } from './app/calendar-range.mjs?v=2.15.1';
-import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.15.1';
-import { createSupabaseTransport } from './supabase-transport.mjs?v=2.15.1';
+import { businessRecordRows, requireBusinessSource } from './business-data-client.mjs?v=2.15.2';
+import { dateKey } from './app/calendar-range.mjs?v=2.15.2';
+import { applyRemoteSnapshot } from './sync-engine.mjs?v=2.15.2';
+import { createSupabaseTransport } from './supabase-transport.mjs?v=2.15.2';
 
   function syncRequired(value, name) {
     if (!value) throw new Error(`${name} is required`);
@@ -100,9 +100,9 @@ import { createSupabaseTransport } from './supabase-transport.mjs?v=2.15.1';
 (function() {
   'use strict';
 
-  const APP_VERSION = '2.15.1';
+  const APP_VERSION = '2.15.2';
   const PUBLIC_APP_URL = new URL('.', window.location.href).href;
-  const APP_RELEASE_DATE = '2026-12-23';
+  const APP_RELEASE_DATE = '2026-12-25';
 
   // ==================== DATA LAYER ====================
   const KEYS = { TASKS:'zos_tasks', INBOX:'zos_inbox', PROJECTS:'zos_projects', COMMANDS:'zos_commands', TOMBSTONES:'zos_tombstones', ONBOARDED:'zos_onboarded', DEVICE:'zos_device_id', SCHEMA:'zos_schema_version', SYNC_CONFIG:'zos_supabase_config', SYNC_SESSION:'zos_supabase_session' };

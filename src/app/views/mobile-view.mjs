@@ -1,12 +1,12 @@
-import { digestHeadline } from '../industry-digest.mjs?v=2.15.1';
-import { composeHome } from '../studio-home.mjs?v=2.15.1';
-import { buildRunBoard } from '../studio-runs.mjs?v=2.15.1';
-import { deskHeader, highlightModules, renderCompanyOverviewHtml } from './dashboard-view.mjs?v=2.15.1';
-import { buildWorkHomepagePresence, DECISION_SOURCES, homeDataUnverified, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.15.1';
-import { escapeHtml } from './view-utils.mjs?v=2.15.1';
-import { partitionDecisions } from '../decision-center.mjs?v=2.15.1';
-import { todayWorkEvents } from '../calendar-center.mjs?v=2.15.1';
-import { buildMobileDashboard } from '../mobile-dashboard.mjs?v=2.15.1';
+import { digestHeadline } from '../industry-digest.mjs?v=2.15.2';
+import { composeHome } from '../studio-home.mjs?v=2.15.2';
+import { buildRunBoard } from '../studio-runs.mjs?v=2.15.2';
+import { deskHeader, highlightModules, renderCompanyOverviewHtml } from './dashboard-view.mjs?v=2.15.2';
+import { buildWorkHomepagePresence, DECISION_SOURCES, homeDataUnverified, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.15.2';
+import { escapeHtml } from './view-utils.mjs?v=2.15.2';
+import { partitionDecisions } from '../decision-center.mjs?v=2.15.2';
+import { todayWorkEvents } from '../calendar-center.mjs?v=2.15.2';
+import { buildMobileDashboard } from '../mobile-dashboard.mjs?v=2.15.2';
 
 function count(items) { return Array.isArray(items) ? items.length : 0; }
 

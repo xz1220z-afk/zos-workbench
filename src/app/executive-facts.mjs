@@ -1,7 +1,7 @@
-import { homeSourcesUnverified } from './homepage-presence.mjs?v=2.15.1';
-import { excludedHuahuoProject, evidenceSummary } from './source-evidence.mjs?v=2.15.1';
-import { latestWanjiaSnapshot, wanjiaMatchScope } from './wanjia-ops-center.mjs?v=2.15.1';
-import { dateKey } from './calendar-range.mjs?v=2.15.1';
+import { homeSourcesUnverified } from './homepage-presence.mjs?v=2.15.2';
+import { excludedHuahuoProject, evidenceSummary } from './source-evidence.mjs?v=2.15.2';
+import { latestWanjiaSnapshot, wanjiaMatchScope } from './wanjia-ops-center.mjs?v=2.15.2';
+import { dateKey } from './calendar-range.mjs?v=2.15.2';
 
 export const COMPANIES = Object.freeze({
   wanjia: { name:'万嘉网络', page:'local-life', label:'支付 GMV', metric:'wanjia.paymentGmv' },

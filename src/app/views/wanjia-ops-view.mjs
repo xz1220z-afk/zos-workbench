@@ -1,6 +1,6 @@
-import { formatCurrency, formatBeijingReadTime, formatBusinessDate } from '../value-utils.mjs?v=2.15.1';
-import { escapeHtml } from './view-utils.mjs?v=2.15.1';
-import { buildWanjiaOpsNavigation } from '../wanjia-ops-navigation.mjs?v=2.15.1';
+import { formatCurrency, formatBeijingReadTime, formatBusinessDate } from '../value-utils.mjs?v=2.15.2';
+import { escapeHtml } from './view-utils.mjs?v=2.15.2';
+import { buildWanjiaOpsNavigation } from '../wanjia-ops-navigation.mjs?v=2.15.2';
 
 function safe(value, fallback = '待同步') {
   return value === null || value === undefined || value === '' ? fallback : escapeHtml(String(value));
@@ -107,13 +107,14 @@ function historySummary(history = {}) {
   const availability = history.availability || {};
   const risk = history.metricRisk ? `<span class="wanjia-history-risk">${escapeHtml(history.metricRisk)}</span>` : '';
   return `<section class="wanjia-history-overview">
-    <div class="wanjia-history-meta"><div><span class="v14-kicker">WANJIA HISTORY</span><h3>时间范围查询与历史经营分析</h3><p>${escapeHtml(history.message || '历史数据积累中。')}</p></div><dl><div><dt>数据仓</dt><dd>万嘉已核验历史库</dd></div><div><dt>可用性</dt><dd>${safe(availability.label, '数据缺失')}</dd></div><div><dt>已覆盖日期</dt><dd>${safe(availability.earliestDate, '—')} 至 ${safe(availability.latestDate, '—')}</dd></div><div><dt>导入批次</dt><dd>${historyValue(availability.batchCount)}</dd></div></dl></div>
+    <div class="wanjia-history-meta"><div><span class="v14-kicker">WANJIA HISTORY</span><h3>时间范围查询与历史经营分析</h3><p>${escapeHtml(history.message || '历史数据积累中。')}</p></div><dl><div><dt>数据仓</dt><dd>万嘉已核验历史库</dd></div><div><dt>可用性</dt><dd>${safe(availability.label, '数据缺失')}</dd></div><div><dt>历史起止日期</dt><dd>${safe(availability.earliestDate, '—')} 至 ${safe(availability.latestDate, '—')}</dd></div><div><dt>导入批次</dt><dd>${historyValue(availability.batchCount)}</dd></div></dl></div>
+    ${history.dailyCoverage ? `<p class="company-proof-note">当前筛选有 ${history.dailyCoverage.days} / ${history.dailyCoverage.expected} 天支付明细，共 ${history.dailyCoverage.records} 条商户记录。最近业务日 ${safe(history.dailyCoverage.lastDay, '待核验')}。</p>` : ''}
     ${risk}<div class="wanjia-history-kpi-grid">
       <article><span>区间支付 GMV</span><strong>${historyValue(summary.paymentGmv, 'money')}</strong><small>按字段口径计算</small></article>
       <article><span>区间核销 GMV</span><strong>${historyValue(summary.redeemedGmv, 'money')}</strong><small>按字段口径计算</small></article>
       <article><span>平均核销率</span><strong>${historyValue(summary.redemptionRate, 'percent')}</strong><small>有支付与核销时计算</small></article>
       <article><span>动销商家数</span><strong>${historyValue(summary.activeMerchants)}</strong><small>选定范围内</small></article>
-      <article><span>异常商家数</span><strong>${historyValue(summary.exceptionMerchants)}</strong><small>选定范围内</small></article>
+      <article><span>异常商家数</span><strong>${summary.exceptionMerchants == null ? '待核验' : historyValue(summary.exceptionMerchants)}</strong><small>选定范围内</small></article>
     </div></section>`;
 }
 
@@ -126,8 +127,8 @@ function historyTrend(history = {}) {
   const title = isSnapshot ? '每日经营快照趋势' : '每日 GMV 与异常趋势';
   const description = isSnapshot
     ? '每个数据点是当天全量商家快照，仅用于观察历史状态；禁止跨日期直接求和。'
-    : '支付 GMV、核销 GMV 与异常商家按天展示；没有数据的日期不会被填成 0。';
-  return `<section class="wanjia-section wanjia-history-chart"><div class="v14-section-head"><div><span class="v14-kicker">DAILY TREND</span><h3>${title}</h3><p>${description}</p></div></div><div class="wanjia-trend-list">${points.map((item) => `<article><header><strong>${escapeHtml(item.date)}</strong><span>异常 ${historyValue(item.exceptionMerchants)}</span></header><div class="wanjia-trend-bar"><i style="width:${item.paymentGmv > 0 ? Math.max(2, (item.paymentGmv / maxGmv) * 100) : 0}%"></i></div><dl><div><dt>支付</dt><dd>${historyValue(item.paymentGmv, 'money')}</dd></div><div><dt>核销</dt><dd>${historyValue(item.redeemedGmv, 'money')}</dd></div></dl></article>`).join('')}</div></section>`;
+    : '异常标记取自读取时的商户状态。补导文件未提供标记的日期显示待核验。';
+  return `<section class="wanjia-section wanjia-history-chart"><div class="v14-section-head"><div><span class="v14-kicker">DAILY TREND</span><h3>${title}</h3><p>${description}</p></div></div><div class="wanjia-trend-list">${points.map((item) => `<article><header><strong>${escapeHtml(item.date)}</strong><span>异常 ${item.exceptionMerchants == null ? '待核验' : historyValue(item.exceptionMerchants)}</span></header><div class="wanjia-trend-bar"><i style="width:${item.paymentGmv > 0 ? Math.max(2, (item.paymentGmv / maxGmv) * 100) : 0}%"></i></div><dl><div><dt>支付</dt><dd>${historyValue(item.paymentGmv, 'money')}</dd></div><div><dt>核销</dt><dd>${historyValue(item.redeemedGmv, 'money')}</dd></div></dl></article>`).join('')}</div></section>`;
 }
 
 function rankingList(title, rows = [], format = 'money') {
@@ -144,7 +145,7 @@ function merchantHistory(history = {}) {
   if (!merchantId) return `<section class="wanjia-section"><div class="v14-section-head"><div><span class="v14-kicker">MERCHANT TIMELINE</span><h3>单商家历史趋势</h3><p>在上方选择商家后，查看其 GMV、核销、异常与可追溯的行动结果。</p></div></div><div class="wanjia-empty">尚未选择商家；不会把全体商家数据冒充为单商家走势。</div></section>`;
   const rows = (history.rows || []).filter((item) => item.merchantId === merchantId).sort((left, right) => left.businessDate.localeCompare(right.businessDate));
   const name = rows[0]?.merchantName || merchantId;
-  return `<section class="wanjia-section"><div class="v14-section-head"><div><span class="v14-kicker">MERCHANT TIMELINE</span><h3>单商家历史趋势 · ${escapeHtml(name)}</h3><p>展示所选日期内的历史快照；动作与结果须由任务/项目事实源补齐。</p></div></div>${rows.length ? `<div class="wanjia-history-merchant-list">${rows.map((item) => `<div><strong>${escapeHtml(item.businessDate)}</strong><span>支付 ${historyValue(item.paymentGmv, 'money')}</span><span>核销 ${historyValue(item.redeemedGmv, 'money')}</span><span>${item.exception ? '异常记录' : '无异常标记'}</span></div>`).join('')}</div>` : '<div class="wanjia-empty">该商家在选定范围内没有已校验历史快照。</div>'}</section>`;
+  return `<section class="wanjia-section"><div class="v14-section-head"><div><span class="v14-kicker">MERCHANT TIMELINE</span><h3>单商家历史趋势 · ${escapeHtml(name)}</h3><p>展示所选日期内的历史快照；动作与结果须由任务/项目事实源补齐。</p></div></div>${rows.length ? `<div class="wanjia-history-merchant-list">${rows.map((item) => `<div><strong>${escapeHtml(item.businessDate)}</strong><span>支付 ${historyValue(item.paymentGmv, 'money')}</span><span>核销 ${historyValue(item.redeemedGmv, 'money')}</span><span>${item.exception === null ? '缺少异常标记' : item.exception ? '异常记录' : '无异常标记'}</span></div>`).join('')}</div>` : '<div class="wanjia-empty">该商家在选定范围内没有已校验历史快照。</div>'}</section>`;
 }
 
 function historySection(history = {}) {

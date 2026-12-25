@@ -1,9 +1,9 @@
-import { beijingDay, shiftDay, rowsOf, isWork, operatingFigures, activityWatch, companyRows, companyMeasure, deliveryWatch } from './executive-facts.mjs?v=2.15.1';
-import { buildAlerts } from './studio-alerts.mjs?v=2.15.1';
-import { buildMorningBrief } from './studio-brief.mjs?v=2.15.1';
-import { partitionDecisions } from './decision-center.mjs?v=2.15.1';
-import { homeSourcesUnverified, homeAppearsOffline, DECISION_SOURCES } from './homepage-presence.mjs?v=2.15.1';
-import { formatCurrency, humanText } from './value-utils.mjs?v=2.15.1';
+import { beijingDay, shiftDay, rowsOf, isWork, operatingFigures, activityWatch, companyRows, companyMeasure, deliveryWatch } from './executive-facts.mjs?v=2.15.2';
+import { buildAlerts } from './studio-alerts.mjs?v=2.15.2';
+import { buildMorningBrief } from './studio-brief.mjs?v=2.15.2';
+import { partitionDecisions } from './decision-center.mjs?v=2.15.2';
+import { homeSourcesUnverified, homeAppearsOffline, DECISION_SOURCES } from './homepage-presence.mjs?v=2.15.2';
+import { formatCurrency, humanText } from './value-utils.mjs?v=2.15.2';
 
 export function executiveSummary(model={}) {
   const today=beijingDay(model.today);

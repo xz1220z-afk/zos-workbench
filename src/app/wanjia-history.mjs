@@ -57,6 +57,11 @@ export function normalizeWanjiaRange(input = {}, options = {}) {
 
 function normalizeRow(input = {}) {
   const businessDate = String(input.businessDate || input.business_date || input.dataDate || '').slice(0, 10);
+  // The initial ten daily imports have no exception column. The mirror
+  // defaulted it to false. Unknown must not pass the "normal" filter.
+  const kind = input.sourceKind || input.source_kind || 'unknown';
+  const importedWithoutFlags = kind === 'daily_increment' &&
+    businessDate >= '2026-12-15' && businessDate <= '2026-12-24';
   return {
     ...input, businessDate, merchantId: String(input.merchantId || input.merchant_id || ''),
     merchantName: String(input.merchantName || input.merchant_name || '未知商家'),
@@ -65,8 +70,8 @@ function normalizeRow(input = {}) {
     paymentGmv: finite(input.paymentGmv ?? input.payment_gmv ?? input.gmv),
     redeemedGmv: finite(input.redeemedGmv ?? input.redeemed_gmv), refundGmv: finite(input.refundGmv ?? input.refund_gmv),
     videoPaymentGmv: finite(input.videoPaymentGmv ?? input.video_payment_gmv), livePaymentGmv: finite(input.livePaymentGmv ?? input.live_payment_gmv),
-    exception: input.exception === true || input.isAbnormal === true,
-    sourceKind: input.sourceKind || input.source_kind || 'unknown',
+    exception: importedWithoutFlags ? null : input.exception === true || input.isAbnormal === true,
+    sourceKind: kind,
   };
 }
 
@@ -85,7 +90,7 @@ function availabilityOf(history, rows) {
 
 function sumMetric(rows, key) {
   const values = rows.map((row) => finite(row[key])).filter((value) => value !== null);
-  return values.length ? values.reduce((total, value) => total + value, 0) : null;
+  return values.length ? values.reduce((total, value) => total + Math.round(value * 100), 0) / 100 : null;
 }
 
 function snapshotsDelta(rows, key, range) {
@@ -143,7 +148,7 @@ function dailyTrend(rows, range, metricRisk) {
       date, paymentGmv: payable, redeemedGmv: redeemed, refundGmv: metricRisk ? null : sumMetric(daily, 'refundGmv'),
       redemptionRate: payable && redeemed !== null ? redeemed / payable : null,
       activeMerchants: daily.length ? daily.filter((row) => (finite(row.paymentGmv) || 0) > 0).length : null,
-      exceptionMerchants: daily.length ? exceptions.size : null,
+      exceptionMerchants: daily.length && daily.every(r => r.exception !== null) ? exceptions.size : null,
       videoPaymentGmv: metricRisk ? null : sumMetric(daily, 'videoPaymentGmv'), livePaymentGmv: metricRisk ? null : sumMetric(daily, 'livePaymentGmv'),
     };
   });
@@ -178,7 +183,7 @@ export function buildWanjiaHistoryModel(history = null, options = {}) {
     .filter((row) => !filters.industry || filters.industry === 'all' || row.industry === filters.industry)
     .filter((row) => !filters.owner || filters.owner === 'all' || row.owner === filters.owner)
     .filter((row) => !filters.cooperationType || filters.cooperationType === 'all' || row.cooperationType === filters.cooperationType)
-    .filter((row) => !filters.abnormal || filters.abnormal === 'all' || (filters.abnormal === 'yes' ? row.exception : !row.exception));
+    .filter((row) => !filters.abnormal || filters.abnormal === 'all' || (filters.abnormal === 'yes' ? row.exception === true : row.exception === false));
   const sourceKinds = new Set(scoped.map((row) => row.sourceKind));
   const metricRisk = sourceKinds.has('period_snapshot') || sourceKinds.has('unknown') ? '口径不可累计' : null;
   const incrementRows = scoped.filter((row) => row.sourceKind === 'daily_increment');
@@ -207,11 +212,15 @@ export function buildWanjiaHistoryModel(history = null, options = {}) {
         : '历史数据已校验，所有指标按选定时间范围与字段口径计算。';
   return {
     range, filters, availability, metricRisk, rangeStatus, insufficient, message, trend, snapshotTrend: snapshotDaily, allRows,
+    dailyCoverage: !metricRisk && currentRows.length ? {
+      days: usableDays, expected: trend.length, records: currentRows.length,
+      lastDay: trend.filter(item => item.paymentGmv !== null).at(-1)?.date || null,
+    } : null,
     rangeSummary: {
       paymentGmv, redeemedGmv, refundGmv: currentRows.length ? sumMetric(currentRows, 'refundGmv') : snapshotsDelta(snapshotRows, 'refundGmv', range),
       redemptionRate: paymentGmv && redeemedGmv !== null ? redeemedGmv / paymentGmv : null,
       activeMerchants: currentRows.length ? new Set(currentRows.filter((row) => (finite(row.paymentGmv) || 0) > 0).map((row) => row.merchantId)).size : null,
-      exceptionMerchants: currentRows.length ? new Set(currentRows.filter((row) => row.exception).map((row) => row.merchantId)).size : null,
+      exceptionMerchants: currentRows.length && currentRows.every(r => r.exception !== null) ? new Set(currentRows.filter((row) => row.exception).map((row) => row.merchantId)).size : null,
     },
     rankings: {
       paymentGmv: metricRisk ? [] : grouping(currentRows, 'paymentGmv'), redeemedGmv: metricRisk ? [] : grouping(currentRows, 'redeemedGmv'),

@@ -1,7 +1,7 @@
-import { evidenceSummary } from './source-evidence.mjs?v=2.15.1';
-import { buildTodayTop3 } from './priority-engine.mjs?v=2.15.1';
-import { partitionDecisions } from './decision-center.mjs?v=2.15.1';
-import { beijingDay, isWork } from './executive-facts.mjs?v=2.15.1';
+import { evidenceSummary } from './source-evidence.mjs?v=2.15.2';
+import { buildTodayTop3 } from './priority-engine.mjs?v=2.15.2';
+import { partitionDecisions } from './decision-center.mjs?v=2.15.2';
+import { beijingDay, isWork } from './executive-facts.mjs?v=2.15.2';
 
 export const CEO_BRIEF_SECTIONS = Object.freeze([
   'yesterday',

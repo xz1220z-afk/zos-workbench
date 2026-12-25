@@ -1,7 +1,7 @@
-import { companyMeasure, usableSource } from '../executive-facts.mjs?v=2.15.1';
-import { huahuoOrderNote, evidenceSummary } from '../source-evidence.mjs?v=2.15.1';
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.15.1';
-import { formatBeijingReadTime, formatBusinessDate, formatCurrency } from '../value-utils.mjs?v=2.15.1';
+import { companyMeasure, usableSource } from '../executive-facts.mjs?v=2.15.2';
+import { huahuoOrderNote, evidenceSummary } from '../source-evidence.mjs?v=2.15.2';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.15.2';
+import { formatBeijingReadTime, formatBusinessDate, formatCurrency } from '../value-utils.mjs?v=2.15.2';
 
 function valueOf(item) {
   if (!item.available) return '待核验';

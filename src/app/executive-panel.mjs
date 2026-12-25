@@ -1,8 +1,8 @@
-import { safeAiErrorMessage } from './ai-error-messages.mjs?v=2.15.1';
-import { COMPANIES, companyBatch } from './executive-facts.mjs?v=2.15.1';
-import { analysisRequest } from './executive-report.mjs?v=2.15.1';
-import { PANES, renderExecutive } from './executive-view.mjs?v=2.15.1';
-import { TREND_KEYS } from './executive-trends.mjs?v=2.15.1';
+import { safeAiErrorMessage } from './ai-error-messages.mjs?v=2.15.2';
+import { COMPANIES, companyBatch } from './executive-facts.mjs?v=2.15.2';
+import { analysisRequest } from './executive-report.mjs?v=2.15.2';
+import { PANES, renderExecutive } from './executive-view.mjs?v=2.15.2';
+import { TREND_KEYS } from './executive-trends.mjs?v=2.15.2';
 
 const empty=()=>({pane:'report',period:'day',metric:'huahuo.activeProjects',filter:'',limit:20,rows:[]});
 const elementKey=el=>el && [...el.attributes].filter(a=>a.name.startsWith('data-')).map(a=>a.name+'='+a.value).join('|');

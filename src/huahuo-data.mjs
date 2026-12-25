@@ -10,7 +10,7 @@
 //     with source = 'huahuo'. The client is SELECT-only and asserts the
 //     payload is marked read_only before trusting it.
 
-import { excludedHuahuoProject, projectDate } from './app/source-evidence.mjs?v=2.15.1';
+import { excludedHuahuoProject, projectDate } from './app/source-evidence.mjs?v=2.15.2';
 
 export const REQUIRED_HUAHUO_KEYS = [
   'id', 'clientName', 'projectName', 'projectType', 'shootingDate',

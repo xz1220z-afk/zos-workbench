@@ -1,8 +1,8 @@
-import { activityWatch, beijingDay } from '../executive-facts.mjs?v=2.15.1';
-import { escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.15.1';
-import { humanText } from '../value-utils.mjs?v=2.15.1';
-import { classifyDecision, partitionDecisions } from '../decision-center.mjs?v=2.15.1';
-import { COMPANY_COCKPIT_CONFIG } from '../company-cockpit.mjs?v=2.15.1';
+import { activityWatch, beijingDay } from '../executive-facts.mjs?v=2.15.2';
+import { escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.15.2';
+import { humanText } from '../value-utils.mjs?v=2.15.2';
+import { classifyDecision, partitionDecisions } from '../decision-center.mjs?v=2.15.2';
+import { COMPANY_COCKPIT_CONFIG } from '../company-cockpit.mjs?v=2.15.2';
 
 export { VIEW_STATES };
 

@@ -1,15 +1,15 @@
-import { digestHeadline } from '../industry-digest.mjs?v=2.15.1';
-import { buildMorningBrief } from '../studio-brief.mjs?v=2.15.1';
-import { composeHome, layoutButton } from '../studio-home.mjs?v=2.15.1';
-import { studioIcon } from '../studio-layout.mjs?v=2.15.1';
-import { operatingFigures, companyMeasure } from '../executive-facts.mjs?v=2.15.1';
-import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.15.1';
-import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.15.1';
-import { partitionDecisions } from '../decision-center.mjs?v=2.15.1';
-import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.15.1';
-import { executiveActions } from '../executive-view.mjs?v=2.15.1';
-import { todayWorkEvents } from '../calendar-center.mjs?v=2.15.1';
-import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.15.1';
+import { digestHeadline } from '../industry-digest.mjs?v=2.15.2';
+import { buildMorningBrief } from '../studio-brief.mjs?v=2.15.2';
+import { composeHome, layoutButton } from '../studio-home.mjs?v=2.15.2';
+import { studioIcon } from '../studio-layout.mjs?v=2.15.2';
+import { operatingFigures, companyMeasure } from '../executive-facts.mjs?v=2.15.2';
+import { displayValue, escapeHtml, renderState, VIEW_STATES } from './view-utils.mjs?v=2.15.2';
+import { formatBeijingReadTime, formatBusinessDate, formatCurrency, humanText } from '../value-utils.mjs?v=2.15.2';
+import { partitionDecisions } from '../decision-center.mjs?v=2.15.2';
+import { buildWorkHomepagePresence, DECISION_SOURCES, homeAppearsOffline, homeDataUnverified, homeRefreshStatus, homeSourcesUnverified } from '../homepage-presence.mjs?v=2.15.2';
+import { executiveActions } from '../executive-view.mjs?v=2.15.2';
+import { todayWorkEvents } from '../calendar-center.mjs?v=2.15.2';
+import { renderAiCommandHtml } from './ai-command-view.mjs?v=2.15.2';
 
 export { VIEW_STATES };
 

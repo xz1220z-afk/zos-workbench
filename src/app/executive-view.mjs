@@ -1,11 +1,11 @@
-import { escapeHtml as esc } from './views/view-utils.mjs?v=2.15.1';
-import { formatCurrency, formatBeijingReadTime, humanText } from './value-utils.mjs?v=2.15.1';
-import { studioIcon as icon } from './studio-layout.mjs?v=2.15.1';
-import { COMPANIES, companyRows, activityWatch, deliveryWatch, companyBatch, beijingDay, operatingFigures, companyMeasure } from './executive-facts.mjs?v=2.15.1';
-import { analysisRequest, executiveSummary, analyzeOperating } from './executive-report.mjs?v=2.15.1';
-import { TREND_KEYS, TREND_CATALOG, buildTrend } from './executive-trends.mjs?v=2.15.1';
-import { buildRunBoard } from './studio-runs.mjs?v=2.15.1';
-import { providerInfo } from './live-panel.mjs?v=2.15.1';
+import { escapeHtml as esc } from './views/view-utils.mjs?v=2.15.2';
+import { formatCurrency, formatBeijingReadTime, humanText } from './value-utils.mjs?v=2.15.2';
+import { studioIcon as icon } from './studio-layout.mjs?v=2.15.2';
+import { COMPANIES, companyRows, activityWatch, deliveryWatch, companyBatch, beijingDay, operatingFigures, companyMeasure } from './executive-facts.mjs?v=2.15.2';
+import { analysisRequest, executiveSummary, analyzeOperating } from './executive-report.mjs?v=2.15.2';
+import { TREND_KEYS, TREND_CATALOG, buildTrend } from './executive-trends.mjs?v=2.15.2';
+import { buildRunBoard } from './studio-runs.mjs?v=2.15.2';
+import { providerInfo } from './live-panel.mjs?v=2.15.2';
 
 export const PANES=Object.freeze({report:'每日简报',analysis:'经营分析',history:'历史趋势',people:'Agent 管理'});
 const formatTime=value=>formatBeijingReadTime(Number.isSafeInteger(value) && value>0 && value<8640000000000000?new Date(value).toISOString():value).replace('（北京时间）','');

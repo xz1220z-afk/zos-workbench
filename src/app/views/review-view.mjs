@@ -1,5 +1,5 @@
-import { formatCurrency } from '../value-utils.mjs?v=2.15.1';
-import { escapeHtml, renderState } from './view-utils.mjs?v=2.15.1';
+import { formatCurrency } from '../value-utils.mjs?v=2.15.2';
+import { escapeHtml, renderState } from './view-utils.mjs?v=2.15.2';
 
 function formatMoney(value) {
   return formatCurrency(value, '—');

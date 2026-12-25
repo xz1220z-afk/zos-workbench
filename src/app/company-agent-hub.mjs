@@ -1,4 +1,4 @@
-import { formatCurrency } from './value-utils.mjs?v=2.15.1';
+import { formatCurrency } from './value-utils.mjs?v=2.15.2';
 export const COMPANY_AGENT_TYPES = Object.freeze(['ceo', 'wanjia', 'huahuo', 'lingli']);
 
 function value(metric) {
